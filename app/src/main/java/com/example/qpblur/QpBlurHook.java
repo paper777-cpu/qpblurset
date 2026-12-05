@@ -1,6 +1,5 @@
 package com.example.qpblur;
 
-import android.content.SharedPreferences;
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -23,7 +22,8 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                             int percent = prefs.getInt("blur_percent", 100);
                             if (percent < 0) percent = 0;
                             if (percent > 100) percent = 100;
-                            float radius = 70.0f * fraction * (percent / 100.0f);
+                            // 70% reproduces the stock radius (70f); 100% raises it to 100f.
+                            float radius = fraction * percent;
                             XposedHelpers.setFloatField(param.thisObject, "radius", radius);
                         } catch (Throwable t) { XposedBridge.log(TAG + ": preference/hook error " + t); }
                     }
