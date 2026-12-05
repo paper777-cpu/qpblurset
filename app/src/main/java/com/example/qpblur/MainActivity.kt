@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity() {
             var exitCode = -1
             var output = ""
             try {
-                val command = "p=$(pidof com.android.systemui); if [ -z \"$p\" ]; then exit 3; fi; kill -TERM $p"
+                val command = "p=$(pidof com.android.systemui); if [ -z \"\$p\" ]; then exit 3; fi; kill -TERM \$p"
                 val process = ProcessBuilder("su", "-c", command)
                     .redirectErrorStream(true)
                     .start()
