@@ -73,8 +73,6 @@ public class MainActivity extends Activity {
         rp.topMargin = 2;
         root.addView(range, rp);
 
-        ViewDivider.add(root);
-
         TextView actionTitle = new TextView(this);
         actionTitle.setText("APPLY CHANGES");
         actionTitle.setTextSize(13);
