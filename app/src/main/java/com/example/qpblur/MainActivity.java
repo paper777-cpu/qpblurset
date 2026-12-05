@@ -12,13 +12,13 @@ import java.io.File;
 public class MainActivity extends Activity {
     private TextView valueLabel;
     private SharedPreferences prefs;
-    private int current = 70;
+    private int current = 0;
 
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("settings", MODE_PRIVATE);
-        current = Math.max(10, Math.min(150, prefs.getInt("blur_percent", 70)));
+        current = Math.max(0, Math.min(250, prefs.getInt("blur_percent", 0)));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -26,12 +26,12 @@ public class MainActivity extends Activity {
         root.setGravity(Gravity.CENTER_HORIZONTAL);
 
         TextView title = new TextView(this);
-        title.setText("QPBlurSet 2.3.0");
+        title.setText("QPBlurSet 2.4.0");
         title.setTextSize(22);
         root.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         TextView description = new TextView(this);
-        description.setText("Set the Quick Panel background blur intensity from 10% to 150%. The slider value is applied directly as the blur radius.");
+        description.setText("Set the Quick Panel background blur intensity from 0% to 250%. The slider value is applied directly as the blur radius.");
         description.setTextSize(14);
         LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-1, -2);
         dp.topMargin = 18;
@@ -45,8 +45,8 @@ public class MainActivity extends Activity {
         root.addView(valueLabel, lp);
 
         SeekBar slider = new SeekBar(this);
-        slider.setMax(140);
-        slider.setProgress(current - 10);
+        slider.setMax(250);
+        slider.setProgress(current);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
         sp.topMargin = 12;
         root.addView(slider, sp);
