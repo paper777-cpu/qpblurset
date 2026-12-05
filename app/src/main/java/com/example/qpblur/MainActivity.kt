@@ -113,18 +113,10 @@ class MainActivity : ComponentActivity() {
                         )
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(
-                            text = "ChatGPT X Github",
+                            text = "djx 갤럭시 A24",
                             color = Accent,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "djx",
-                            color = SecondaryText,
-                            fontSize = 11.sp,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
