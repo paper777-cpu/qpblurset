@@ -2,7 +2,7 @@
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="28" />
     <application android:allowBackup="false" android:label="qpblurset" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <meta-data android:name="xposedmodule" android:value="true" />
-        <meta-data android:name="xposeddescription" android:value="Set Quick Panel background blur intensity from 10% to 150%." />
+        <meta-data android:name="xposeddescription" android:value="Set Quick Panel background blur intensity from 0% to 250%." />
         <meta-data android:name="xposedminversion" android:value="82" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
