@@ -27,8 +27,8 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                                 new XSharedPreferences("com.example.qpblur", "settings");
                             prefs.reload();
 
-                            int blurValue = prefs.getInt("blur_percent", 70);
-                            blurValue = Math.max(10, Math.min(150, blurValue));
+                            int blurValue = prefs.getInt("blur_percent", 0);
+                            blurValue = Math.max(0, Math.min(250, blurValue));
 
                             float fraction = ((Float) param.args[0]).floatValue();
                             float radius = fraction * blurValue;
