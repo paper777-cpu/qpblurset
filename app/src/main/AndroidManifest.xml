@@ -4,6 +4,7 @@
         <meta-data android:name="xposedmodule" android:value="true" />
         <meta-data android:name="xposeddescription" android:value="Set Quick Panel background blur intensity from 0% to 250%." />
         <meta-data android:name="xposedminversion" android:value="82" />
+        <provider android:name=".BlurSettingsProvider" android:authorities="com.example.qpblur.settings" android:exported="true" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
