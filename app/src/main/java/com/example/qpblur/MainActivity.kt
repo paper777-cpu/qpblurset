@@ -2,6 +2,7 @@ package com.example.qpblur
 
 import android.os.Bundle
 import android.widget.Toast
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -56,6 +57,11 @@ private val SoftWhite = Color(0xFFFFFFFF)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(244, 245, 249)
+        window.navigationBarColor = android.graphics.Color.rgb(244, 245, 249)
+        window.decorView.systemUiVisibility =
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+
         val preferences = getSharedPreferences("settings", MODE_PRIVATE)
         val initialValue = preferences.getInt("blur_percent", 70).coerceIn(0, 250)
 
@@ -95,7 +101,7 @@ class MainActivity : ComponentActivity() {
 
                         RestartCard(onRun = { showRestartDialog = true })
 
-                        Spacer(modifier = Modifier.height(2.dp))
+                        Spacer(modifier = Modifier.weight(1f))
                         Text(
                             text = "Changes are saved automatically. Restarting SystemUI may briefly refresh the status bar and Quick Panel.",
                             color = SecondaryText,
@@ -104,6 +110,25 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 2.dp)
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "ChatGPT X Github",
+                            color = Accent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "djx",
+                            color = SecondaryText,
+                            fontSize = 11.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 4.dp)
                         )
                     }
                 }
