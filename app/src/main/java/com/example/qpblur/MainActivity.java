@@ -3,7 +3,6 @@ package com.example.qpblur;
 import android.app.Activity;
 import android.os.Bundle;
 import android.view.Gravity;
-import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -25,12 +24,12 @@ public class MainActivity extends Activity {
         root.setGravity(Gravity.CENTER_HORIZONTAL);
 
         TextView title = new TextView(this);
-        title.setText("QP Blur Tweak 2.2.0");
+        title.setText("QP Blur Tweak 2.2.1");
         title.setTextSize(22);
         root.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         TextView description = new TextView(this);
-        description.setText("Atur intensitas blur Quick Panel dari 0% sampai 100%.");
+        description.setText("Atur intensitas blur Quick Panel 0-100%. 70% = nilai bawaan, 100% = blur lebih kuat.");
         description.setTextSize(14);
         LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-1, -2);
         dp.topMargin = 18;
