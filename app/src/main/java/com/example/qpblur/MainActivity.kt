@@ -103,16 +103,6 @@ class MainActivity : ComponentActivity() {
 
                         Spacer(modifier = Modifier.weight(1f))
                         Text(
-                            text = "Changes are saved automatically. Restarting SystemUI may briefly refresh the status bar and Quick Panel.",
-                            color = SecondaryText,
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 2.dp)
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
                             text = "djx 갤럭시 A24",
                             color = Accent,
                             fontSize = 13.sp,
@@ -120,7 +110,7 @@ class MainActivity : ComponentActivity() {
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 4.dp)
+                                .padding(bottom = 16.dp)
                         )
                     }
                 }
