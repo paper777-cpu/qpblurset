@@ -22,38 +22,45 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(28, 36, 28, 24);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
+
         TextView title = new TextView(this);
-        title.setText("QPBlurSet 2.5.0");
+        title.setText("QPBlurSet 2.5.1");
         title.setTextSize(22);
         root.addView(title, new LinearLayout.LayoutParams(-1, -2));
+
         TextView description = new TextView(this);
-        description.setText("Set the Quick Panel background blur intensity from 0% to 250%. The value is used directly as the maximum blur radius.");
+        description.setText("Adjust Quick Panel blur from 0% to 250%. Every whole-number value is selectable in 1% increments.");
         description.setTextSize(14);
         LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-1, -2);
         dp.topMargin = 18;
         root.addView(description, dp);
+
         valueLabel = new TextView(this);
         valueLabel.setTextSize(20);
         valueLabel.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = 28;
         root.addView(valueLabel, lp);
+
         SeekBar slider = new SeekBar(this);
         slider.setMax(250);
+        slider.setKeyProgressIncrement(1);
         slider.setProgress(current);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
         sp.topMargin = 12;
         root.addView(slider, sp);
         updateLabel();
+
         TextView note = new TextView(this);
-        note.setText("Settings are saved automatically. Restart SystemUI after changing the value so the hook reloads it.");
+        note.setText("The selected whole-number value is saved immediately. Restart SystemUI after changing it to reload the setting.");
         note.setTextSize(13);
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
         np.topMargin = 28;
         root.addView(note, np);
+
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                current = progress;
+                current = Math.max(0, Math.min(250, progress));
                 updateLabel();
                 if (fromUser) saveSettings();
             }
@@ -62,9 +69,11 @@ public class MainActivity extends Activity {
         });
         setContentView(root);
     }
+
     private void saveSettings() {
         prefs.edit().putInt("blur_percent", current).commit();
     }
+
     private void updateLabel() {
         valueLabel.setText("Blur intensity: " + current + "%");
     }
