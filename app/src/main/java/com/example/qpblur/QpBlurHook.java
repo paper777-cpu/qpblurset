@@ -3,7 +3,6 @@ package com.example.qpblur;
 import android.app.Application;
 import android.net.Uri;
 import android.os.Bundle;
-import de.robv.android.xposed.AndroidAppHelper;
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -29,7 +28,9 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                             if (!settingLoaded) {
                                 synchronized (QpBlurHook.class) {
                                     if (!settingLoaded) {
-                                        Application app = AndroidAppHelper.currentApplication();
+                                        Class<?> activityThread = XposedHelpers.findClass("android.app.ActivityThread", null);
+                                        Application app = (Application) XposedHelpers.callStaticMethod(
+                                            activityThread, "currentApplication");
                                         if (app == null) return;
                                         Bundle result = app.getContentResolver().call(
                                             SETTINGS_URI, "getBlurPercent", null, null);
