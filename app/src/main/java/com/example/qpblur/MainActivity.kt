@@ -5,8 +5,11 @@ import android.widget.Toast
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,8 +18,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
@@ -24,6 +31,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -34,12 +43,16 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -49,7 +62,7 @@ import java.io.InputStreamReader
 import kotlin.math.roundToInt
 
 private val PageBackground = Color(0xFFF4F5F9)
-private val Accent = Color(0xFF535C87)
+private val Accent = Color(0xFF647DCB)
 private val MainText = Color(0xFF202433)
 private val SecondaryText = Color(0xFF777E90)
 private val SoftWhite = Color(0xFFFFFFFF)
@@ -76,21 +89,20 @@ class MainActivity : ComponentActivity() {
             )
             MaterialTheme(colorScheme = colors) {
                 var blurValue by remember { mutableIntStateOf(initialValue) }
-                var showRestartDialog by remember { androidx.compose.runtime.mutableStateOf(false) }
+                var showRestartDialog by remember { mutableStateOf(false) }
+                var showInfoDialog by remember { mutableStateOf(false) }
 
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = PageBackground
-                ) {
+                Surface(modifier = Modifier.fillMaxSize(), color = PageBackground) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(PageBackground)
-                            .padding(horizontal = 22.dp, vertical = 30.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 18.dp, vertical = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Header()
-
+                        Header(onInfoClick = { showInfoDialog = true })
+                        QuickPanelPreview()
                         BlurIntensityCard(
                             value = blurValue,
                             onValueChange = { newValue ->
@@ -98,10 +110,7 @@ class MainActivity : ComponentActivity() {
                                 preferences.edit().putInt("blur_percent", newValue).apply()
                             }
                         )
-
                         RestartCard(onRun = { showRestartDialog = true })
-
-                        Spacer(modifier = Modifier.weight(1f))
                         Text(
                             text = "djx 갤럭시 A24",
                             color = Accent,
@@ -110,17 +119,31 @@ class MainActivity : ComponentActivity() {
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 16.dp)
+                                .padding(top = 2.dp, bottom = 8.dp)
                         )
                     }
+                }
+
+                if (showInfoDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showInfoDialog = false },
+                        title = { Text("About QPBlurSet") },
+                        text = { Text("Customize the Quick Panel background blur intensity.") },
+                        confirmButton = {
+                            TextButton(onClick = { showInfoDialog = false }) {
+                                Text("OK", color = Accent)
+                            }
+                        },
+                        containerColor = SoftWhite
+                    )
                 }
 
                 if (showRestartDialog) {
                     AlertDialog(
                         onDismissRequest = { showRestartDialog = false },
-                        title = { Text("Restart SystemUI?") },
+                        title = { Text("Apply settings?") },
                         text = {
-                            Text("The Quick Panel and status bar may disappear briefly while Android restarts SystemUI. Continue?")
+                            Text("Applying changes will restart SystemUI to refresh the Quick Panel. Save all work first.")
                         },
                         confirmButton = {
                             TextButton(onClick = {
@@ -128,7 +151,7 @@ class MainActivity : ComponentActivity() {
                                 preferences.edit().putInt("blur_percent", blurValue).commit()
                                 restartSystemUi()
                             }) {
-                                Text("RUN", color = Accent, fontWeight = FontWeight.Bold)
+                                Text("APPLY", color = Accent, fontWeight = FontWeight.Bold)
                             }
                         },
                         dismissButton = {
@@ -186,21 +209,19 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Header() {
+private fun Header(onInfoClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(13.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 8.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = Accent.copy(alpha = 0.11f),
+            shape = RoundedCornerShape(15.dp),
+            color = Accent.copy(alpha = 0.13f),
             modifier = Modifier.size(52.dp)
         ) {
-            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                androidx.compose.material3.Icon(
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
                     imageVector = Icons.Outlined.Settings,
                     contentDescription = "Settings",
                     tint = Accent,
@@ -208,58 +229,117 @@ private fun Header() {
                 )
             }
         }
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "QPBlurSet",
                 color = MainText,
-                fontSize = 29.sp,
-                lineHeight = 34.sp,
+                fontSize = 27.sp,
+                lineHeight = 31.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = "Quick Panel Blur Settings",
                 color = SecondaryText,
-                fontSize = 14.sp
+                fontSize = 13.sp
+            )
+        }
+        IconButton(onClick = onInfoClick) {
+            Icon(Icons.Outlined.Info, contentDescription = "About QPBlurSet", tint = MainText)
+        }
+    }
+}
+
+@Composable
+private fun QuickPanelPreview() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(208.dp)
+            .clip(RoundedCornerShape(24.dp))
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.preview_wallpaper),
+            contentDescription = "Quick Panel wallpaper preview",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.20f))
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Surface(
+                color = Color.White.copy(alpha = 0.76f),
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 13.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("◉", "◖", "ᛒ", "▣", "✈", "☼").forEachIndexed { index, symbol ->
+                        Surface(
+                            color = if (index < 3) Color(0xFF6486D8) else Color(0xFF68717B).copy(alpha = 0.62f),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.size(37.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(symbol, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+            Text(
+                text = "Live Preview",
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.42f))
+                    .padding(horizontal = 18.dp, vertical = 7.dp)
             )
         }
     }
 }
 
 @Composable
-private fun BlurIntensityCard(
-    value: Int,
-    onValueChange: (Int) -> Unit
-) {
+private fun BlurIntensityCard(value: Int, onValueChange: (Int) -> Unit) {
     SoftCard {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = "Blur intensity",
+                text = "Blur Intensity",
                 color = MainText,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(5.dp))
-            Text(
-                text = "Adjust the Quick Panel background blur",
-                color = SecondaryText,
-                fontSize = 13.sp
-            )
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(7.dp))
             Surface(
-                color = Accent.copy(alpha = 0.10f),
+                color = Accent.copy(alpha = 0.12f),
                 shape = RoundedCornerShape(50),
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             ) {
                 Text(
                     text = "$value%",
-                    color = Accent,
+                    color = MainText,
                     fontSize = 25.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 25.dp, vertical = 8.dp)
+                    modifier = Modifier.padding(horizontal = 23.dp, vertical = 5.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(7.dp))
             Slider(
                 value = value.toFloat(),
                 onValueChange = { onValueChange(it.roundToInt().coerceIn(0, 250)) },
@@ -268,18 +348,58 @@ private fun BlurIntensityCard(
                 colors = SliderDefaults.colors(
                     thumbColor = Accent,
                     activeTrackColor = Accent,
-                    inactiveTrackColor = Accent.copy(alpha = 0.18f),
+                    inactiveTrackColor = Accent.copy(alpha = 0.20f),
                     activeTickColor = Color.White,
                     inactiveTickColor = Accent.copy(alpha = 0.35f)
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Text("0%", color = SecondaryText, fontSize = 12.sp)
-                Spacer(modifier = Modifier.weight(1f))
-                Text("250%", color = SecondaryText, fontSize = 12.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                listOf("0%", "50%", "100%", "150%", "200%", "250%").forEach {
+                    Text(it, color = SecondaryText, fontSize = 10.sp)
+                }
+            }
+            Spacer(modifier = Modifier.height(13.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                PresetButton("Off", 0, value, onValueChange)
+                PresetButton("Subtle\n(40%)", 40, value, onValueChange)
+                PresetButton("Balanced\n(100%)", 100, value, onValueChange)
+                PresetButton("Max\n(250%)", 250, value, onValueChange)
             }
         }
+    }
+}
+
+@Composable
+private fun PresetButton(
+    label: String,
+    preset: Int,
+    current: Int,
+    onValueChange: (Int) -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (current == preset) Accent.copy(alpha = 0.22f) else Color(0xFFE9ECF8))
+            .clickable { onValueChange(preset) }
+            .padding(horizontal = 3.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = MainText,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            textAlign = TextAlign.Center,
+            fontWeight = if (current == preset) FontWeight.SemiBold else FontWeight.Normal
+        )
     }
 }
 
@@ -288,19 +408,22 @@ private fun RestartCard(onRun: () -> Unit) {
     SoftCard {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = "Restart SystemUI",
+                text = "Apply Settings",
                 color = MainText,
                 fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(5.dp))
+            Spacer(modifier = Modifier.height(13.dp))
             Text(
-                text = "Apply the selected blur value by restarting the system interface.",
+                text = "Applying changes will restart SystemUI to refresh the Quick Panel. Save all work first.",
                 color = SecondaryText,
                 fontSize = 13.sp,
-                lineHeight = 19.sp
+                lineHeight = 18.sp,
+                textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             Button(
                 onClick = onRun,
                 shape = RoundedCornerShape(50),
@@ -312,16 +435,16 @@ private fun RestartCard(onRun: () -> Unit) {
                     .fillMaxWidth()
                     .height(52.dp)
             ) {
-                androidx.compose.material3.Icon(
+                Icon(
                     imageVector = Icons.Outlined.Refresh,
                     contentDescription = null,
                     modifier = Modifier.size(19.dp)
                 )
-                Spacer(modifier = Modifier.size(9.dp))
+                Spacer(modifier = Modifier.width(9.dp))
                 Text(
-                    text = "RUN",
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
+                    text = "Apply & Restart SystemUI",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
                 )
             }
         }
@@ -343,7 +466,7 @@ private fun SoftCard(content: @Composable () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = SoftWhite),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             content()
         }
     }
