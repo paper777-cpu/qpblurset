@@ -254,12 +254,12 @@ private fun Header(onInfoClick: () -> Unit) {
             )
             Text(
                 text = "Quick Panel Blur Settings",
-                color = SecondaryText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp
             )
         }
         IconButton(onClick = onInfoClick) {
-            Icon(Icons.Outlined.Info, contentDescription = "About QPBlurSet", tint = MainText)
+            Icon(Icons.Outlined.Info, contentDescription = "About QPBlurSet", tint = MaterialTheme.colorScheme.onSurface)
         }
     }
 }
@@ -288,7 +288,7 @@ private fun QuickPanelPreview(value: Int) {\n    val darkModePreview = MaterialT
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (darkModePreview() ) 0.28f else 0.12f))
+                .background(Color.Black.copy(alpha = if (darkModePreview ) 0.28f else 0.12f))
         )
         Column(
             modifier = Modifier
