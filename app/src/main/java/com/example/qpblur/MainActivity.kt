@@ -40,12 +40,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -62,42 +65,53 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import kotlin.math.roundToInt
 
-private val PageBackground = Color(0xFFF4F5F9)
 private val Accent = Color(0xFF647DCB)
-private val MainText = Color(0xFF202433)
-private val SecondaryText = Color(0xFF777E90)
-private val SoftWhite = Color(0xFFFFFFFF)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(244, 245, 249)
-        window.navigationBarColor = android.graphics.Color.rgb(244, 245, 249)
-        window.decorView.systemUiVisibility =
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-
         val preferences = getSharedPreferences("settings", MODE_PRIVATE)
         val initialValue = preferences.getInt("blur_percent", 70).coerceIn(0, 250)
 
         setContent {
-            val colors = lightColorScheme(
+            val darkMode = isSystemInDarkTheme()
+            val colors = if (darkMode) darkColorScheme(
+                primary = Color(0xFF9EAEF2),
+                onPrimary = Color(0xFF101A35),
+                background = Color(0xFF101218),
+                surface = Color(0xFF1C202A),
+                onSurface = Color(0xFFE7E9F2),
+                secondary = Color(0xFFB5BBD0),
+                onSurfaceVariant = Color(0xFFB5B9C7),
+                surfaceVariant = Color(0xFF303644)
+            ) else lightColorScheme(
                 primary = Accent,
                 onPrimary = Color.White,
-                background = PageBackground,
-                surface = SoftWhite,
-                onSurface = MainText,
-                secondary = Accent
+                background = Color(0xFFF4F5F9),
+                surface = Color.White,
+                onSurface = Color(0xFF202433),
+                secondary = Accent,
+                onSurfaceVariant = Color(0xFF777E90),
+                surfaceVariant = Color(0xFFE9ECF8)
             )
             MaterialTheme(colorScheme = colors) {
+                SideEffect {
+                    val barColor = if (darkMode) android.graphics.Color.rgb(16, 18, 24)
+                        else android.graphics.Color.rgb(244, 245, 249)
+                    window.statusBarColor = barColor
+                    window.navigationBarColor = barColor
+                    window.decorView.systemUiVisibility = if (darkMode) 0 else
+                        View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                }
                 var blurValue by remember { mutableIntStateOf(initialValue) }
                 var showRestartDialog by remember { mutableStateOf(false) }
                 var showInfoDialog by remember { mutableStateOf(false) }
 
-                Surface(modifier = Modifier.fillMaxSize(), color = PageBackground) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(PageBackground)
+                            .background(MaterialTheme.colorScheme.background)
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = 18.dp, vertical = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -135,7 +149,7 @@ class MainActivity : ComponentActivity() {
                                 Text("OK", color = Accent)
                             }
                         },
-                        containerColor = SoftWhite
+                        containerColor = MaterialTheme.colorScheme.surface
                     )
                 }
 
@@ -157,10 +171,10 @@ class MainActivity : ComponentActivity() {
                         },
                         dismissButton = {
                             TextButton(onClick = { showRestartDialog = false }) {
-                                Text("CANCEL", color = SecondaryText)
+                                Text("CANCEL", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         },
-                        containerColor = SoftWhite
+                        containerColor = MaterialTheme.colorScheme.surface
                     )
                 }
             }
@@ -233,7 +247,7 @@ private fun Header(onInfoClick: () -> Unit) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "QPBlurSet",
-                color = MainText,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 27.sp,
                 lineHeight = 31.sp,
                 fontWeight = FontWeight.Bold
@@ -251,7 +265,7 @@ private fun Header(onInfoClick: () -> Unit) {
 }
 
 @Composable
-private fun QuickPanelPreview(value: Int) {
+private fun QuickPanelPreview(value: Int) {\n    val darkModePreview = MaterialTheme.colorScheme.background == Color(0xFF101218)
     // Scale the module's 0–250 setting into a visible preview-only blur radius.
     // This affects only the wallpaper layer; the Quick Settings controls stay crisp.
     val previewBlurRadius = (value / 250f * 32f).dp
@@ -261,7 +275,7 @@ private fun QuickPanelPreview(value: Int) {
             .fillMaxWidth()
             .height(208.dp)
             .clip(RoundedCornerShape(24.dp))
-            .background(Color(0xFF343A49))
+            .background(if (MaterialTheme.colorScheme.background == Color(0xFF101218)) Color(0xFF252B38) else Color(0xFF343A49))
     ) {
         Image(
             painter = painterResource(id = R.drawable.preview_wallpaper),
@@ -274,7 +288,7 @@ private fun QuickPanelPreview(value: Int) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.20f))
+                .background(Color.Black.copy(alpha = if (darkModePreview() ) 0.28f else 0.12f))
         )
         Column(
             modifier = Modifier
@@ -283,29 +297,7 @@ private fun QuickPanelPreview(value: Int) {
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Surface(
-                color = Color.White.copy(alpha = 0.76f),
-                shape = RoundedCornerShape(22.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 13.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    listOf("◉", "◖", "ᛒ", "▣", "✈", "☼").forEachIndexed { index, symbol ->
-                        Surface(
-                            color = if (index < 3) Color(0xFF6486D8) else Color(0xFF68717B).copy(alpha = 0.62f),
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.size(37.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(symbol, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
+
             Text(
                 text = "Live Preview · $value%",
                 color = Color.White,
@@ -471,7 +463,7 @@ private fun SoftCard(content: @Composable () -> Unit) {
                 spotColor = Color(0x180D1733)
             ),
         shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = SoftWhite),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
