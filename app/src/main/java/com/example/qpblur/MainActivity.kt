@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -102,7 +103,7 @@ class MainActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Header(onInfoClick = { showInfoDialog = true })
-                        QuickPanelPreview()
+                        QuickPanelPreview(value = blurValue)
                         BlurIntensityCard(
                             value = blurValue,
                             onValueChange = { newValue ->
@@ -250,18 +251,25 @@ private fun Header(onInfoClick: () -> Unit) {
 }
 
 @Composable
-private fun QuickPanelPreview() {
+private fun QuickPanelPreview(value: Int) {
+    // Scale the module's 0–250 setting into a visible preview-only blur radius.
+    // This affects only the wallpaper layer; the Quick Settings controls stay crisp.
+    val previewBlurRadius = (value / 250f * 32f).dp
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(208.dp)
             .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xFF343A49))
     ) {
         Image(
             painter = painterResource(id = R.drawable.preview_wallpaper),
             contentDescription = "Quick Panel wallpaper preview",
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .blur(previewBlurRadius)
         )
         Box(
             modifier = Modifier
@@ -299,7 +307,7 @@ private fun QuickPanelPreview() {
                 }
             }
             Text(
-                text = "Live Preview",
+                text = "Live Preview · $value%",
                 color = Color.White,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
