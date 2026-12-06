@@ -367,10 +367,10 @@ private fun BlurIntensityCard(value: Int, onValueChange: (Int) -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                PresetButton("Off", 0, value, onValueChange)
-                PresetButton("Subtle\n(40%)", 40, value, onValueChange)
-                PresetButton("Balanced\n(100%)", 100, value, onValueChange)
-                PresetButton("Max\n(250%)", 250, value, onValueChange)
+                PresetButton("Off", 0, value, onValueChange, Modifier.weight(1f))
+                PresetButton("Subtle\n(40%)", 40, value, onValueChange, Modifier.weight(1f))
+                PresetButton("Balanced\n(100%)", 100, value, onValueChange, Modifier.weight(1f))
+                PresetButton("Max\n(250%)", 250, value, onValueChange, Modifier.weight(1f))
             }
         }
     }
@@ -381,11 +381,11 @@ private fun PresetButton(
     label: String,
     preset: Int,
     current: Int,
-    onValueChange: (Int) -> Unit
+    onValueChange: (Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = Modifier
-            .weight(1f)
+        modifier = modifier
             .clip(RoundedCornerShape(18.dp))
             .background(if (current == preset) Accent.copy(alpha = 0.22f) else Color(0xFFE9ECF8))
             .clickable { onValueChange(preset) }
