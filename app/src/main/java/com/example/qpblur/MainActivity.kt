@@ -265,7 +265,8 @@ private fun Header(onInfoClick: () -> Unit) {
 }
 
 @Composable
-private fun QuickPanelPreview(value: Int) {\n    val darkModePreview = MaterialTheme.colorScheme.background == Color(0xFF101218)
+private fun QuickPanelPreview(value: Int) {
+    val darkModePreview = MaterialTheme.colorScheme.background == Color(0xFF101218)
     // Scale the module's 0–250 setting into a visible preview-only blur radius.
     // This affects only the wallpaper layer; the Quick Settings controls stay crisp.
     val previewBlurRadius = (value / 250f * 32f).dp
