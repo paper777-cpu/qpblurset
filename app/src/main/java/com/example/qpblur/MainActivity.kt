@@ -318,7 +318,7 @@ private fun BlurIntensityCard(value: Int, onValueChange: (Int) -> Unit) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = "Blur Intensity",
-                color = MainText,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
@@ -332,7 +332,7 @@ private fun BlurIntensityCard(value: Int, onValueChange: (Int) -> Unit) {
             ) {
                 Text(
                     text = "$value%",
-                    color = MainText,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 25.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
@@ -359,7 +359,7 @@ private fun BlurIntensityCard(value: Int, onValueChange: (Int) -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 listOf("0%", "50%", "100%", "150%", "200%", "250%").forEach {
-                    Text(it, color = SecondaryText, fontSize = 10.sp)
+                    Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                 }
             }
             Spacer(modifier = Modifier.height(13.dp))
@@ -394,7 +394,7 @@ private fun PresetButton(
     ) {
         Text(
             text = label,
-            color = MainText,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 10.sp,
             lineHeight = 12.sp,
             textAlign = TextAlign.Center,
@@ -409,7 +409,7 @@ private fun RestartCard(onRun: () -> Unit) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = "Apply Settings",
-                color = MainText,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
@@ -418,7 +418,7 @@ private fun RestartCard(onRun: () -> Unit) {
             Spacer(modifier = Modifier.height(13.dp))
             Text(
                 text = "Applying changes will restart SystemUI to refresh the Quick Panel. Save all work first.",
-                color = SecondaryText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
                 textAlign = TextAlign.Center
