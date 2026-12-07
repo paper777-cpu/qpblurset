@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -335,24 +336,8 @@ private fun BlurIntensityCard(value: Int, onValueChange: (Int) -> Unit) {
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
-                thumb = { sliderState ->
-                    SliderDefaults.Thumb(
-                        sliderState = sliderState,
-                        modifier = Modifier.size(30.dp),
-                        colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary)
-                    )
-                },
-                track = { sliderState ->
-                    SliderDefaults.Track(
-                        sliderState = sliderState,
-                        modifier = Modifier.height(10.dp),
-                        colors = SliderDefaults.colors(
-                            activeTrackColor = MaterialTheme.colorScheme.primary,
-                            inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
-                        )
-                    )
-                }
+                    .height(44.dp)
+                    .graphicsLayer { scaleY = 1.45f }
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
