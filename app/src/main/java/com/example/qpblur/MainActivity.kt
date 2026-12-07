@@ -23,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
@@ -32,7 +31,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -105,7 +103,6 @@ class MainActivity : ComponentActivity() {
                 }
                 var blurValue by remember { mutableIntStateOf(initialValue) }
                 var showRestartDialog by remember { mutableStateOf(false) }
-                var showInfoDialog by remember { mutableStateOf(false) }
 
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(
@@ -116,7 +113,7 @@ class MainActivity : ComponentActivity() {
                             .padding(horizontal = 18.dp, vertical = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Header(onInfoClick = { showInfoDialog = true })
+                        Header()
                         QuickPanelPreview(value = blurValue)
                         BlurIntensityCard(
                             value = blurValue,
@@ -137,20 +134,6 @@ class MainActivity : ComponentActivity() {
                                 .padding(top = 2.dp, bottom = 8.dp)
                         )
                     }
-                }
-
-                if (showInfoDialog) {
-                    AlertDialog(
-                        onDismissRequest = { showInfoDialog = false },
-                        title = { Text("About QPBlurSet") },
-                        text = { Text("Customize the Quick Panel background blur intensity.") },
-                        confirmButton = {
-                            TextButton(onClick = { showInfoDialog = false }) {
-                                Text("OK", color = Accent)
-                            }
-                        },
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
                 }
 
                 if (showRestartDialog) {
@@ -224,7 +207,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Header(onInfoClick: () -> Unit) {
+private fun Header() {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -257,9 +240,6 @@ private fun Header(onInfoClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp
             )
-        }
-        IconButton(onClick = onInfoClick) {
-            Icon(Icons.Outlined.Info, contentDescription = "About QPBlurSet", tint = MaterialTheme.colorScheme.onSurface)
         }
     }
 }
@@ -347,13 +327,32 @@ private fun BlurIntensityCard(value: Int, onValueChange: (Int) -> Unit) {
                 valueRange = 0f..250f,
                 steps = 249,
                 colors = SliderDefaults.colors(
-                    thumbColor = Accent,
-                    activeTrackColor = Accent,
-                    inactiveTrackColor = Accent.copy(alpha = 0.20f),
-                    activeTickColor = Color.White,
-                    inactiveTickColor = Accent.copy(alpha = 0.35f)
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
+                    activeTickColor = Color.Transparent,
+                    inactiveTickColor = Color.Transparent
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                thumb = { sliderState ->
+                    SliderDefaults.Thumb(
+                        sliderState = sliderState,
+                        modifier = Modifier.size(30.dp),
+                        colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary)
+                    )
+                },
+                track = { sliderState ->
+                    SliderDefaults.Track(
+                        sliderState = sliderState,
+                        modifier = Modifier.height(10.dp),
+                        colors = SliderDefaults.colors(
+                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                            inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+                        )
+                    )
+                }
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -388,7 +387,7 @@ private fun PresetButton(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
-            .background(if (current == preset) Accent.copy(alpha = 0.22f) else Color(0xFFE9ECF8))
+            .background(if (current == preset) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else MaterialTheme.colorScheme.surfaceVariant)
             .clickable { onValueChange(preset) }
             .padding(horizontal = 3.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
