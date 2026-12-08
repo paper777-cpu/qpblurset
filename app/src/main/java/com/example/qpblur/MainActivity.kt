@@ -26,11 +26,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -117,7 +116,7 @@ class MainActivity : ComponentActivity() {
                             .padding(horizontal = 18.dp, vertical = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Header()
+                        Header(onRestart = { showRestartDialog = true })
                         QuickPanelPreview(value = blurValue)
                         BlurIntensityCard(
                             value = blurValue,
@@ -133,7 +132,6 @@ class MainActivity : ComponentActivity() {
                                 preferences.edit().putBoolean("panel_animation", enabled).apply()
                             }
                         )
-                        RestartCard(onRun = { showRestartDialog = true })
                         Text(
                             text = "djx 갤럭시 A24",
                             color = Accent,
@@ -218,7 +216,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Header() {
+private fun Header(onRestart: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -250,6 +248,17 @@ private fun Header() {
                 text = "Quick Panel Blur Settings",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp
+            )
+        }
+        IconButton(
+            onClick = onRestart,
+            modifier = Modifier.size(48.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Refresh,
+                contentDescription = "Apply settings and restart SystemUI",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(26.dp)
             )
         }
     }
@@ -416,54 +425,6 @@ private fun PanelAnimationCard(enabled: Boolean, onEnabledChange: (Boolean) -> U
                 )
             }
             Switch(checked = enabled, onCheckedChange = onEnabledChange)
-        }
-    }
-}
-
-@Composable
-private fun RestartCard(onRun: () -> Unit) {
-    SoftCard {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = "Apply Settings",
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(13.dp))
-            Text(
-                text = "Applying changes will restart SystemUI to refresh the Quick Panel. Save all work first.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(
-                onClick = onRun,
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Accent,
-                    contentColor = Color.White
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier.size(19.dp)
-                )
-                Spacer(modifier = Modifier.width(9.dp))
-                Text(
-                    text = "Apply & Restart SystemUI",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp
-                )
-            }
         }
     }
 }
