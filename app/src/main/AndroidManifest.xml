@@ -6,7 +6,7 @@
         android:label="QPBlurSet"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <meta-data android:name="xposedmodule" android:value="true" />
-        <meta-data android:name="xposeddescription" android:value="Set Quick Panel background blur intensity from 0% to 250%." />
+        <meta-data android:name="xposeddescription" android:value="Customize Quick Panel blur intensity and Nothing OS-inspired panel motion." />
         <meta-data android:name="xposedminversion" android:value="82" />
         <provider
             android:name=".BlurSettingsProvider"
