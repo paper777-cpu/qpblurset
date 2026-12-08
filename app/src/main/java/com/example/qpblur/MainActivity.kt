@@ -408,7 +408,7 @@ private fun PanelAnimationCard(enabled: Boolean, onEnabledChange: (Boolean) -> U
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                Text("Panel Animation", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text("Nothing OS Motion", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     "Use Nothing OS-inspired lift, fade and scale motion as the Quick Panel expands. One UI layout and controls stay unchanged.",
