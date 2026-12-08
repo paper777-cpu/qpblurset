@@ -7,11 +7,8 @@ import android.app.Application;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
-import android.view.View;
 import android.view.animation.PathInterpolator;
-import android.widget.TextView;
 
-import java.util.Set;
 
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
@@ -25,7 +22,6 @@ public class QpBlurHook implements IXposedHookLoadPackage {
             Uri.parse("content://com.example.qpblur.settings/blur");
 
     private static volatile int blurValue = 70;
-    private static volatile boolean hideBatteryPercent = false;
     private static volatile boolean pixelPanelAnimation = false;
     private static volatile long lastSettingsReadMs = 0L;
 
@@ -60,8 +56,6 @@ public class QpBlurHook implements IXposedHookLoadPackage {
 
                 blurValue = Math.max(0, Math.min(250,
                         result.getInt("blur_percent", 70)));
-                hideBatteryPercent =
-                        result.getBoolean("hide_battery_percent", false);
                 pixelPanelAnimation =
                         result.getBoolean("panel_animation", false);
                 lastSettingsReadMs = now;
@@ -76,7 +70,6 @@ public class QpBlurHook implements IXposedHookLoadPackage {
         if (!"com.android.systemui".equals(lpparam.packageName)) return;
 
         hookBlur(lpparam);
-        hookBatteryPercentage(lpparam);
         hookPanelAnimation(lpparam);
     }
 
@@ -104,76 +97,6 @@ public class QpBlurHook implements IXposedHookLoadPackage {
             XposedBridge.log(TAG + ": hooked QSColorCurve.setFraction");
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": QSColorCurve hook unavailable: " + t);
-        }
-    }
-
-    private static void hookBatteryPercentage(
-            XC_LoadPackage.LoadPackageParam lpparam) {
-        try {
-            Class<?> drawableClass = XposedHelpers.findClass(
-                    "com.android.systemui.battery.SamsungBatteryMeterDrawable",
-                    lpparam.classLoader);
-            XposedHelpers.findAndHookMethod(
-                    drawableClass,
-                    "shouldShowPercentageIcon",
-                    new XC_MethodHook() {
-                        @Override protected void afterHookedMethod(MethodHookParam param) {
-                            loadSettings();
-                            if (hideBatteryPercent) param.setResult(false);
-                        }
-                    });
-            XposedBridge.log(TAG + ": hooked Samsung drawable percentage flag");
-        } catch (Throwable t) {
-            XposedBridge.log(TAG + ": Samsung drawable percentage hook unavailable: " + t);
-        }
-
-        try {
-            final Class<?> meterClass = XposedHelpers.findClass(
-                    "com.android.systemui.battery.BatteryMeterView",
-                    lpparam.classLoader);
-
-            XC_MethodHook hideAfterUpdate = new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam param) {
-                    hideBatteryPercentView(param.thisObject);
-                }
-            };
-
-            XposedBridge.hookAllConstructors(meterClass, hideAfterUpdate);
-            hookIfPresent(meterClass, "onAttachedToWindow", hideAfterUpdate);
-            hookIfPresent(meterClass, "onFinishInflate", hideAfterUpdate);
-            hookIfPresent(meterClass, "updatePercentText", hideAfterUpdate);
-            hookIfPresent(meterClass, "updateBatteryIcon", hideAfterUpdate);
-
-            XposedBridge.log(TAG + ": hooked BatteryMeterView lifecycle/update paths");
-        } catch (Throwable t) {
-            XposedBridge.log(TAG + ": BatteryMeterView hook unavailable: " + t);
-        }
-    }
-
-    private static void hookIfPresent(
-            Class<?> target, String methodName, XC_MethodHook callback) {
-        try {
-            Set<?> hooks = XposedBridge.hookAllMethods(target, methodName, callback);
-            if (hooks != null && !hooks.isEmpty()) {
-                XposedBridge.log(TAG + ": hooked BatteryMeterView." + methodName);
-            }
-        } catch (Throwable t) {
-            XposedBridge.log(TAG + ": could not hook " + methodName + ": " + t);
-        }
-    }
-
-    private static void hideBatteryPercentView(Object meter) {
-        try {
-            loadSettings();
-            if (!hideBatteryPercent || meter == null) return;
-
-            Object candidate = XposedHelpers.getObjectField(
-                    meter, "mBatteryPercentView");
-            if (candidate instanceof View) {
-                ((View) candidate).setVisibility(View.GONE);
-            }
-        } catch (Throwable ignored) {
-            // Samsung builds without this legacy TextView use the drawable hook above.
         }
     }
 
