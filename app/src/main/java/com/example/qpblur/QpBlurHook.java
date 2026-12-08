@@ -32,6 +32,7 @@ public class QpBlurHook implements IXposedHookLoadPackage {
     private static volatile float rootBaseAlpha = 1f;
     private static volatile boolean loggedComposeConstructor = false;
     private static volatile boolean loggedExpansionCallback = false;
+    private static volatile long lastMotionDiagnosticMs = 0L;
 
     private static void loadSettings() {
         long now = SystemClock.uptimeMillis();
@@ -182,6 +183,7 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                                     return;
                                 }
 
+                                float panelFraction = ((Number) param.args[0]).floatValue();
                                 float fraction = XposedHelpers.getFloatField(
                                         param.thisObject, "mExpandedFraction");
                                 fraction = Math.max(0f, Math.min(1f, fraction));
@@ -201,6 +203,25 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                                 root.setScaleX(rootBaseScaleX * scale);
                                 root.setScaleY(rootBaseScaleY * scale);
                                 root.setAlpha(rootBaseAlpha * alpha);
+
+                                long diagnosticNow = SystemClock.uptimeMillis();
+                                if (diagnosticNow - lastMotionDiagnosticMs >= 600L) {
+                                    lastMotionDiagnosticMs = diagnosticNow;
+                                    View parent = root.getParent() instanceof View
+                                            ? (View) root.getParent() : null;
+                                    XposedBridge.log(TAG + ": motion diagnostic"
+                                            + " panelArg=" + panelFraction
+                                            + " expandedFraction=" + fraction
+                                            + " root=" + root.getClass().getName()
+                                            + " size=" + root.getWidth() + "x" + root.getHeight()
+                                            + " attached=" + root.isAttachedToWindow()
+                                            + " parent=" + (parent != null
+                                            ? parent.getClass().getName() : "null")
+                                            + " translationY=" + root.getTranslationY()
+                                            + " scaleX=" + root.getScaleX()
+                                            + " scaleY=" + root.getScaleY()
+                                            + " alpha=" + root.getAlpha());
+                                }
                             } catch (Throwable t) {
                                 XposedBridge.log(TAG + ": Nothing-style motion failed: " + t);
                             }
