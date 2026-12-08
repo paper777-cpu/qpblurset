@@ -16,6 +16,7 @@ public class BlurSettingsProvider extends ContentProvider {
         Bundle result = new Bundle();
         result.putInt("blur_percent", Math.max(0, Math.min(250, prefs.getInt("blur_percent", 70))));
         result.putBoolean("hide_battery_percent", prefs.getBoolean("hide_battery_percent", false));
+        result.putBoolean("panel_animation", prefs.getBoolean("panel_animation", false));
         return result;
     }
     private void verifySystemUiCaller() {
