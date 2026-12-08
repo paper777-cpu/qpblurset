@@ -411,7 +411,7 @@ private fun PanelAnimationCard(enabled: Boolean, onEnabledChange: (Boolean) -> U
                 Text("Panel Animation", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    "Use smooth Pixel-inspired easing when the Quick Panel opens or closes. One UI layout and controls stay unchanged.",
+                    "Use Nothing OS-inspired lift, fade and scale motion as the Quick Panel expands. One UI layout and controls stay unchanged.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 17.sp
                 )
             }
