@@ -140,7 +140,7 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                 }
             };
 
-            XposedBridge.hookAllConstructors(meterClass, hideAfterUpdate);
+            XposedHelpers.hookAllConstructors(meterClass, hideAfterUpdate);
             hookIfPresent(meterClass, "onAttachedToWindow", hideAfterUpdate);
             hookIfPresent(meterClass, "onFinishInflate", hideAfterUpdate);
             hookIfPresent(meterClass, "updatePercentText", hideAfterUpdate);
@@ -155,7 +155,7 @@ public class QpBlurHook implements IXposedHookLoadPackage {
     private static void hookIfPresent(
             Class<?> target, String methodName, XC_MethodHook callback) {
         try {
-            Set<?> hooks = XposedBridge.hookAllMethods(target, methodName, callback);
+            Set<?> hooks = XposedHelpers.hookAllMethods(target, methodName, callback);
             if (hooks != null && !hooks.isEmpty()) {
                 XposedBridge.log(TAG + ": hooked BatteryMeterView." + methodName);
             }
