@@ -15,7 +15,6 @@ public class BlurSettingsProvider extends ContentProvider {
         SharedPreferences prefs = getContext().getSharedPreferences("settings", 0);
         Bundle result = new Bundle();
         result.putInt("blur_percent", Math.max(0, Math.min(250, prefs.getInt("blur_percent", 70))));
-        result.putBoolean("hide_battery_percent", prefs.getBoolean("hide_battery_percent", false));
         result.putBoolean("panel_animation", prefs.getBoolean("panel_animation", false));
         return result;
     }
