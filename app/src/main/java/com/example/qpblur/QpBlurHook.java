@@ -1,7 +1,5 @@
 package com.example.qpblur;
 
-import android.animation.Animator;
-import android.animation.AnimatorSet;
 import android.animation.ValueAnimator;
 import android.app.Application;
 import android.net.Uri;
@@ -24,11 +22,6 @@ public class QpBlurHook implements IXposedHookLoadPackage {
     private static volatile int blurValue = 70;
     private static volatile boolean pixelPanelAnimation = false;
     private static volatile long lastSettingsReadMs = 0L;
-
-    private static final ThreadLocal<Boolean> panelFlingInProgress =
-            new ThreadLocal<Boolean>() {
-                @Override protected Boolean initialValue() { return false; }
-            };
 
     private static final PathInterpolator PANEL_INTERPOLATOR =
             new PathInterpolator(0.20f, 0.0f, 0.0f, 1.0f);
@@ -102,53 +95,68 @@ public class QpBlurHook implements IXposedHookLoadPackage {
 
     private static void hookPanelAnimation(
             XC_LoadPackage.LoadPackageParam lpparam) {
+        final String controller =
+                "com.android.systemui.shade.NotificationPanelViewController";
+
+        // Together mode follows the main shade-height animator. Hook the factory
+        // so the interpolator is applied to the exact animator before start().
         try {
             XposedHelpers.findAndHookMethod(
-                    "com.android.systemui.shade.NotificationPanelViewController",
+                    controller,
+                    lpparam.classLoader,
+                    "createHeightAnimator",
+                    float.class, float.class,
+                    new XC_MethodHook() {
+                        @Override protected void afterHookedMethod(MethodHookParam param) {
+                            try {
+                                loadSettings();
+                                if (!pixelPanelAnimation) return;
+
+                                Object result = param.getResult();
+                                if (result instanceof ValueAnimator) {
+                                    ((ValueAnimator) result)
+                                            .setInterpolator(PANEL_INTERPOLATOR);
+                                    XposedBridge.log(TAG
+                                            + ": Pixel easing applied to shade height animator");
+                                } else {
+                                    XposedBridge.log(TAG
+                                            + ": createHeightAnimator returned unexpected type");
+                                }
+                            } catch (Throwable t) {
+                                XposedBridge.log(TAG
+                                        + ": shade animator customization failed: " + t);
+                            }
+                        }
+                    });
+            XposedBridge.log(TAG
+                    + ": hooked NotificationPanelViewController.createHeightAnimator");
+        } catch (Throwable t) {
+            XposedBridge.log(TAG
+                    + ": createHeightAnimator hook unavailable: " + t);
+        }
+
+        // Diagnostic hook for the Together shade fling. It does not alter
+        // unrelated ValueAnimator instances.
+        try {
+            XposedHelpers.findAndHookMethod(
+                    controller,
                     lpparam.classLoader,
                     "flingToHeight",
                     float.class, boolean.class, float.class, float.class, boolean.class,
                     new XC_MethodHook() {
                         @Override protected void beforeHookedMethod(MethodHookParam param) {
                             loadSettings();
-                            panelFlingInProgress.set(pixelPanelAnimation);
-                        }
-
-                        @Override protected void afterHookedMethod(MethodHookParam param) {
-                            panelFlingInProgress.set(false);
-                        }
-                    });
-            XposedBridge.log(TAG + ": hooked NotificationPanelViewController.flingToHeight");
-        } catch (Throwable t) {
-            XposedBridge.log(TAG + ": panel fling hook unavailable: " + t);
-        }
-
-        hookAnimatorStart(ValueAnimator.class);
-        hookAnimatorStart(AnimatorSet.class);
-    }
-
-    private static void hookAnimatorStart(Class<?> animatorClass) {
-        try {
-            XposedHelpers.findAndHookMethod(
-                    animatorClass,
-                    "start",
-                    new XC_MethodHook() {
-                        @Override protected void beforeHookedMethod(MethodHookParam param) {
-                            if (Boolean.TRUE.equals(panelFlingInProgress.get())
-                                    && pixelPanelAnimation) {
-                                try {
-                                    ((Animator) param.thisObject)
-                                            .setInterpolator(PANEL_INTERPOLATOR);
-                                } catch (Throwable t) {
-                                    XposedBridge.log(TAG + ": animator interpolator error: " + t);
-                                }
+                            if (pixelPanelAnimation) {
+                                XposedBridge.log(TAG
+                                        + ": Together shade fling detected, expanding="
+                                        + param.args[1]);
                             }
                         }
                     });
-            XposedBridge.log(TAG + ": hooked " + animatorClass.getSimpleName() + ".start");
+            XposedBridge.log(TAG
+                    + ": hooked NotificationPanelViewController.flingToHeight");
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": animator hook unavailable for "
-                    + animatorClass.getSimpleName() + ": " + t);
+            XposedBridge.log(TAG + ": panel fling hook unavailable: " + t);
         }
     }
 }
