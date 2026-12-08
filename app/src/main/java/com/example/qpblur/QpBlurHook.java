@@ -198,10 +198,10 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                                 float progress = updateSpringProgress(fraction);
                                 float density = root.getResources()
                                         .getDisplayMetrics().density;
-                                float liftPx = 42f * density * (1f - progress);
-                                float scale = 0.94f + (0.06f * progress);
+                                float liftPx = 64f * density * (1f - progress);
+                                float scale = 0.90f + (0.10f * progress);
                                 float alpha = Math.max(0f, Math.min(1f,
-                                        0.78f + (0.22f * progress)));
+                                        0.72f + (0.28f * progress)));
 
                                 root.setPivotX(root.getWidth() * 0.5f);
                                 root.setPivotY(0f);
@@ -256,8 +256,8 @@ public class QpBlurHook implements IXposedHookLoadPackage {
 
         // Semi-implicit integration with small substeps keeps the spring stable
         // across 60/90/120 Hz displays and brief frame delays.
-        final float stiffness = 420f;
-        final float damping = 34f;
+        final float stiffness = 300f;
+        final float damping = 19f;
         int steps = Math.max(1, (int) Math.ceil(dt / 0.008f));
         float step = dt / steps;
         for (int i = 0; i < steps; i++) {
