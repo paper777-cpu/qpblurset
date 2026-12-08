@@ -33,6 +33,10 @@ public class QpBlurHook implements IXposedHookLoadPackage {
     private static volatile boolean loggedComposeConstructor = false;
     private static volatile boolean loggedExpansionCallback = false;
     private static volatile long lastMotionDiagnosticMs = 0L;
+    private static volatile boolean springInitialized = false;
+    private static volatile float springPosition = 0f;
+    private static volatile float springVelocity = 0f;
+    private static volatile long springLastTimeMs = 0L;
 
     private static void loadSettings() {
         long now = SystemClock.uptimeMillis();
@@ -188,17 +192,19 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                                         param.thisObject, "mExpandedFraction");
                                 fraction = Math.max(0f, Math.min(1f, fraction));
 
-                                // A soft lift + fade + scale, inspired by Nothing OS.
-                                // Smoothstep keeps the gesture continuous in both directions.
-                                float progress = fraction * fraction * (3f - 2f * fraction);
+                                // Spring-follow the live expansion fraction. The under-damped
+                                // response adds a restrained settle/overshoot without replacing
+                                // Samsung's panel, tiles, touch handling or notification layout.
+                                float progress = updateSpringProgress(fraction);
                                 float density = root.getResources()
                                         .getDisplayMetrics().density;
-                                float liftPx = 24f * density * (1f - progress);
-                                float scale = 0.965f + (0.035f * progress);
-                                float alpha = 0.84f + (0.16f * progress);
+                                float liftPx = 42f * density * (1f - progress);
+                                float scale = 0.94f + (0.06f * progress);
+                                float alpha = Math.max(0f, Math.min(1f,
+                                        0.78f + (0.22f * progress)));
 
                                 root.setPivotX(root.getWidth() * 0.5f);
-                                root.setPivotY(root.getHeight() * 0.5f);
+                                root.setPivotY(0f);
                                 root.setTranslationY(rootBaseTranslationY + liftPx);
                                 root.setScaleX(rootBaseScaleX * scale);
                                 root.setScaleY(rootBaseScaleY * scale);
@@ -223,7 +229,7 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                                             + " alpha=" + root.getAlpha());
                                 }
                             } catch (Throwable t) {
-                                XposedBridge.log(TAG + ": Nothing-style motion failed: " + t);
+                                XposedBridge.log(TAG + ": spring panel motion failed: " + t);
                             }
                         }
                     });
@@ -234,7 +240,47 @@ public class QpBlurHook implements IXposedHookLoadPackage {
         }
     }
 
+    private static float updateSpringProgress(float target) {
+        long now = SystemClock.uptimeMillis();
+        if (!springInitialized) {
+            springInitialized = true;
+            springPosition = target;
+            springVelocity = 0f;
+            springLastTimeMs = now;
+            return target;
+        }
+
+        float dt = Math.max(0.001f, Math.min(0.032f,
+                (now - springLastTimeMs) / 1000f));
+        springLastTimeMs = now;
+
+        // Semi-implicit integration with small substeps keeps the spring stable
+        // across 60/90/120 Hz displays and brief frame delays.
+        final float stiffness = 420f;
+        final float damping = 34f;
+        int steps = Math.max(1, (int) Math.ceil(dt / 0.008f));
+        float step = dt / steps;
+        for (int i = 0; i < steps; i++) {
+            float acceleration = stiffness * (target - springPosition)
+                    - damping * springVelocity;
+            springVelocity += acceleration * step;
+            springPosition += springVelocity * step;
+        }
+
+        // Snap only when both displacement and velocity are imperceptible.
+        if (Math.abs(target - springPosition) < 0.0008f
+                && Math.abs(springVelocity) < 0.008f) {
+            springPosition = target;
+            springVelocity = 0f;
+        }
+        return springPosition;
+    }
+
     private static void resetComposeRoot(View root) {
+        springInitialized = false;
+        springPosition = 0f;
+        springVelocity = 0f;
+        springLastTimeMs = 0L;
         root.setTranslationY(rootBaseTranslationY);
         root.setScaleX(rootBaseScaleX);
         root.setScaleY(rootBaseScaleY);
