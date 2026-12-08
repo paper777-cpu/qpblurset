@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
@@ -71,6 +72,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val preferences = getSharedPreferences("settings", MODE_PRIVATE)
         val initialValue = preferences.getInt("blur_percent", 70).coerceIn(0, 250)
+        val initialHideBatteryPercent = preferences.getBoolean("hide_battery_percent", false)
 
         setContent {
             val darkMode = isSystemInDarkTheme()
@@ -103,6 +105,7 @@ class MainActivity : ComponentActivity() {
                         View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
                 }
                 var blurValue by remember { mutableIntStateOf(initialValue) }
+                var hideBatteryPercent by remember { mutableStateOf(initialHideBatteryPercent) }
                 var showRestartDialog by remember { mutableStateOf(false) }
 
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -121,6 +124,13 @@ class MainActivity : ComponentActivity() {
                             onValueChange = { newValue ->
                                 blurValue = newValue
                                 preferences.edit().putInt("blur_percent", newValue).apply()
+                            }
+                        )
+                        BatteryPercentCard(
+                            enabled = hideBatteryPercent,
+                            onEnabledChange = { enabled ->
+                                hideBatteryPercent = enabled
+                                preferences.edit().putBoolean("hide_battery_percent", enabled).apply()
                             }
                         )
                         RestartCard(onRun = { showRestartDialog = true })
@@ -147,7 +157,7 @@ class MainActivity : ComponentActivity() {
                         confirmButton = {
                             TextButton(onClick = {
                                 showRestartDialog = false
-                                preferences.edit().putInt("blur_percent", blurValue).commit()
+                                preferences.edit().putInt("blur_percent", blurValue).putBoolean("hide_battery_percent", hideBatteryPercent).commit()
                                 restartSystemUi()
                             }) {
                                 Text("APPLY", color = Accent, fontWeight = FontWeight.Bold)
@@ -385,6 +395,28 @@ private fun PresetButton(
             textAlign = TextAlign.Center,
             fontWeight = if (current == preset) FontWeight.SemiBold else FontWeight.Normal
         )
+    }
+}
+
+
+@Composable
+private fun BatteryPercentCard(enabled: Boolean, onEnabledChange: (Boolean) -> Unit) {
+    SoftCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Battery Icon", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    "Hide percentage digits inside the One UI battery icon. Other status bar icons remain unchanged.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 17.sp
+                )
+            }
+            Switch(checked = enabled, onCheckedChange = onEnabledChange)
+        }
     }
 }
 
