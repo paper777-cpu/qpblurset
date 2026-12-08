@@ -107,27 +107,30 @@ public class QpBlurHook implements IXposedHookLoadPackage {
         final String controller =
                 "com.android.systemui.shade.NotificationPanelViewController";
 
-        // Capture Samsung's real Compose Quick Settings root. This class and
-        // constructor were verified in the supplied Android 16 SystemUI APK.
+        // Hook every declared constructor: Samsung's runtime constructor signature
+        // can differ from the APK/decompiler assumption (for example Context plus
+        // additional parameters). Capture only if the instance is actually a View.
         try {
-            XposedHelpers.findAndHookConstructor(
-                    composeRoot,
-                    lpparam.classLoader,
-                    Context.class,
-                    new XC_MethodHook() {
+            Class<?> rootClass = XposedHelpers.findClass(composeRoot, lpparam.classLoader);
+            java.lang.reflect.Constructor<?>[] constructors =
+                    rootClass.getDeclaredConstructors();
+            int hookedConstructors = 0;
+            for (java.lang.reflect.Constructor<?> constructor : constructors) {
+                final String signature = constructor.toGenericString();
+                try {
+                    XposedBridge.hookMethod(constructor, new XC_MethodHook() {
                         @Override protected void afterHookedMethod(MethodHookParam param) {
                             Object instance = param.thisObject;
                             if (!loggedComposeConstructor) {
                                 loggedComposeConstructor = true;
                                 Class<?> actual = instance.getClass();
-                                XposedBridge.log(TAG + ": Compose root constructor executed; class="
-                                        + actual.getName() + ", superclass="
-                                        + (actual.getSuperclass() != null
+                                XposedBridge.log(TAG + ": Compose root constructor executed; signature="
+                                        + signature + ", class=" + actual.getName()
+                                        + ", superclass=" + (actual.getSuperclass() != null
                                         ? actual.getSuperclass().getName() : "null")
                                         + ", isView=" + (instance instanceof View));
                             }
                             if (!(instance instanceof View)) {
-                                XposedBridge.log(TAG + ": SecQSPanelComposeRoot instance is not an Android View");
                                 return;
                             }
                             View root = (View) instance;
@@ -139,7 +142,15 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                             XposedBridge.log(TAG + ": captured Samsung QS Compose root");
                         }
                     });
-            XposedBridge.log(TAG + ": hooked SecQSPanelComposeRoot constructor");
+                    hookedConstructors++;
+                    XposedBridge.log(TAG + ": hooked Compose root ctor: " + signature);
+                } catch (Throwable hookError) {
+                    XposedBridge.log(TAG + ": failed Compose root ctor hook "
+                            + signature + ": " + hookError);
+                }
+            }
+            XposedBridge.log(TAG + ": SecQSPanelComposeRoot declared constructors="
+                    + constructors.length + ", hooked=" + hookedConstructors);
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": QS Compose root hook unavailable: " + t);
         }
