@@ -37,6 +37,9 @@ public class QpBlurHook implements IXposedHookLoadPackage {
     private static volatile float springPosition = 0f;
     private static volatile float springVelocity = 0f;
     private static volatile long springLastTimeMs = 0L;
+    private static volatile float springTarget = 0f;
+    private static volatile boolean springFrameScheduled = false;
+    private static Runnable springFrameRunnable;
 
     private static void loadSettings() {
         long now = SystemClock.uptimeMillis();
@@ -192,23 +195,12 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                                         param.thisObject, "mExpandedFraction");
                                 fraction = Math.max(0f, Math.min(1f, fraction));
 
-                                // Spring-follow the live expansion fraction. The under-damped
-                                // response adds a restrained settle/overshoot without replacing
-                                // Samsung's panel, tiles, touch handling or notification layout.
-                                float progress = updateSpringProgress(fraction);
-                                float density = root.getResources()
-                                        .getDisplayMetrics().density;
-                                float liftPx = 64f * density * (1f - progress);
-                                float scale = 0.90f + (0.10f * progress);
-                                float alpha = Math.max(0f, Math.min(1f,
-                                        0.72f + (0.28f * progress)));
-
-                                root.setPivotX(root.getWidth() * 0.5f);
-                                root.setPivotY(0f);
-                                root.setTranslationY(rootBaseTranslationY + liftPx);
-                                root.setScaleX(rootBaseScaleX * scale);
-                                root.setScaleY(rootBaseScaleY * scale);
-                                root.setAlpha(rootBaseAlpha * alpha);
+                                // Keep the latest touch-driven fraction as the spring target.
+                                // A separate frame loop continues after the finger is released,
+                                // so the spring can overshoot and settle instead of being cut off
+                                // when Samsung stops calling setExpandedHeightInternal().
+                                springTarget = fraction;
+                                scheduleSpringFrame(root);
 
                                 long diagnosticNow = SystemClock.uptimeMillis();
                                 if (diagnosticNow - lastMotionDiagnosticMs >= 600L) {
@@ -240,6 +232,54 @@ public class QpBlurHook implements IXposedHookLoadPackage {
         }
     }
 
+    private static void scheduleSpringFrame(final View root) {
+        if (springFrameRunnable == null) {
+            springFrameRunnable = new Runnable() {
+                @Override public void run() {
+                    View current = qsComposeRootRef.get();
+                    if (current == null || !nothingPanelAnimation) {
+                        springFrameScheduled = false;
+                        if (current != null) resetComposeRoot(current);
+                        return;
+                    }
+
+                    float progress = updateSpringProgress(springTarget);
+                    applySpringTransform(current, progress);
+
+                    boolean settling = Math.abs(springTarget - springPosition) > 0.0008f
+                            || Math.abs(springVelocity) > 0.008f;
+                    if (settling) {
+                        current.postOnAnimation(this);
+                    } else {
+                        springPosition = springTarget;
+                        springVelocity = 0f;
+                        applySpringTransform(current, springPosition);
+                        springFrameScheduled = false;
+                    }
+                }
+            };
+        }
+
+        if (!springFrameScheduled) {
+            springFrameScheduled = true;
+            root.postOnAnimation(springFrameRunnable);
+        }
+    }
+
+    private static void applySpringTransform(View root, float progress) {
+        float density = root.getResources().getDisplayMetrics().density;
+        float liftPx = 64f * density * (1f - progress);
+        float scale = 0.90f + (0.10f * progress);
+        float alpha = Math.max(0f, Math.min(1f, 0.72f + (0.28f * progress)));
+
+        root.setPivotX(root.getWidth() * 0.5f);
+        root.setPivotY(0f);
+        root.setTranslationY(rootBaseTranslationY + liftPx);
+        root.setScaleX(rootBaseScaleX * scale);
+        root.setScaleY(rootBaseScaleY * scale);
+        root.setAlpha(rootBaseAlpha * alpha);
+    }
+
     private static float updateSpringProgress(float target) {
         long now = SystemClock.uptimeMillis();
         if (!springInitialized) {
@@ -254,10 +294,9 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                 (now - springLastTimeMs) / 1000f));
         springLastTimeMs = now;
 
-        // Semi-implicit integration with small substeps keeps the spring stable
-        // across 60/90/120 Hz displays and brief frame delays.
-        final float stiffness = 300f;
-        final float damping = 19f;
+        // Underdamped spring, advanced on every display frame (including after release).
+        final float stiffness = 360f;
+        final float damping = 15f;
         int steps = Math.max(1, (int) Math.ceil(dt / 0.008f));
         float step = dt / steps;
         for (int i = 0; i < steps; i++) {
@@ -266,20 +305,18 @@ public class QpBlurHook implements IXposedHookLoadPackage {
             springVelocity += acceleration * step;
             springPosition += springVelocity * step;
         }
-
-        // Snap only when both displacement and velocity are imperceptible.
-        if (Math.abs(target - springPosition) < 0.0008f
-                && Math.abs(springVelocity) < 0.008f) {
-            springPosition = target;
-            springVelocity = 0f;
-        }
         return springPosition;
     }
 
     private static void resetComposeRoot(View root) {
+        if (springFrameRunnable != null) {
+            root.removeCallbacks(springFrameRunnable);
+        }
+        springFrameScheduled = false;
         springInitialized = false;
         springPosition = 0f;
         springVelocity = 0f;
+        springTarget = 0f;
         springLastTimeMs = 0L;
         root.setTranslationY(rootBaseTranslationY);
         root.setScaleX(rootBaseScaleX);
