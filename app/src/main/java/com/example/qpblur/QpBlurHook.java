@@ -1,12 +1,13 @@
 package com.example.qpblur;
 
-import android.animation.ValueAnimator;
 import android.app.Application;
+import android.content.Context;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
-import android.view.animation.PathInterpolator;
+import android.view.View;
 
+import java.lang.ref.WeakReference;
 
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
@@ -20,11 +21,15 @@ public class QpBlurHook implements IXposedHookLoadPackage {
             Uri.parse("content://com.example.qpblur.settings/blur");
 
     private static volatile int blurValue = 70;
-    private static volatile boolean pixelPanelAnimation = false;
+    private static volatile boolean nothingPanelAnimation = false;
     private static volatile long lastSettingsReadMs = 0L;
 
-    private static final PathInterpolator PANEL_INTERPOLATOR =
-            new PathInterpolator(0.20f, 0.0f, 0.0f, 1.0f);
+    private static volatile WeakReference<View> qsComposeRootRef =
+            new WeakReference<>(null);
+    private static volatile float rootBaseTranslationY = 0f;
+    private static volatile float rootBaseScaleX = 1f;
+    private static volatile float rootBaseScaleY = 1f;
+    private static volatile float rootBaseAlpha = 1f;
 
     private static void loadSettings() {
         long now = SystemClock.uptimeMillis();
@@ -49,7 +54,7 @@ public class QpBlurHook implements IXposedHookLoadPackage {
 
                 blurValue = Math.max(0, Math.min(250,
                         result.getInt("blur_percent", 70)));
-                pixelPanelAnimation =
+                nothingPanelAnimation =
                         result.getBoolean("panel_animation", false);
                 lastSettingsReadMs = now;
             } catch (Throwable t) {
@@ -63,7 +68,7 @@ public class QpBlurHook implements IXposedHookLoadPackage {
         if (!"com.android.systemui".equals(lpparam.packageName)) return;
 
         hookBlur(lpparam);
-        hookPanelAnimation(lpparam);
+        hookNothingPanelMotion(lpparam);
     }
 
     private static void hookBlur(XC_LoadPackage.LoadPackageParam lpparam) {
@@ -93,70 +98,93 @@ public class QpBlurHook implements IXposedHookLoadPackage {
         }
     }
 
-    private static void hookPanelAnimation(
+    private static void hookNothingPanelMotion(
             XC_LoadPackage.LoadPackageParam lpparam) {
+        final String composeRoot =
+                "com.android.systemui.samsung.quicksetting.view.SecQSPanelComposeRoot";
         final String controller =
                 "com.android.systemui.shade.NotificationPanelViewController";
 
-        // Together mode follows the main shade-height animator. Hook the factory
-        // so the interpolator is applied to the exact animator before start().
+        // Capture Samsung's real Compose Quick Settings root. This class and
+        // constructor were verified in the supplied Android 16 SystemUI APK.
+        try {
+            XposedHelpers.findAndHookConstructor(
+                    composeRoot,
+                    lpparam.classLoader,
+                    Context.class,
+                    new XC_MethodHook() {
+                        @Override protected void afterHookedMethod(MethodHookParam param) {
+                            if (!(param.thisObject instanceof View)) return;
+                            View root = (View) param.thisObject;
+                            qsComposeRootRef = new WeakReference<>(root);
+                            rootBaseTranslationY = root.getTranslationY();
+                            rootBaseScaleX = root.getScaleX();
+                            rootBaseScaleY = root.getScaleY();
+                            rootBaseAlpha = root.getAlpha();
+                            XposedBridge.log(TAG + ": captured Samsung QS Compose root");
+                        }
+                    });
+            XposedBridge.log(TAG + ": hooked SecQSPanelComposeRoot constructor");
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": QS Compose root hook unavailable: " + t);
+        }
+
+        // Samsung Android 16 exposes this exact callback and mExpandedFraction.
+        // Animate only the Quick Settings Compose surface; leave notification
+        // rows, tile content, colors and One UI layout untouched.
         try {
             XposedHelpers.findAndHookMethod(
                     controller,
                     lpparam.classLoader,
-                    "createHeightAnimator",
-                    float.class, float.class,
+                    "setExpandedHeightInternal",
+                    float.class,
                     new XC_MethodHook() {
                         @Override protected void afterHookedMethod(MethodHookParam param) {
                             try {
                                 loadSettings();
-                                if (!pixelPanelAnimation) return;
+                                View root = qsComposeRootRef.get();
+                                if (root == null) return;
 
-                                Object result = param.getResult();
-                                if (result instanceof ValueAnimator) {
-                                    ((ValueAnimator) result)
-                                            .setInterpolator(PANEL_INTERPOLATOR);
-                                    XposedBridge.log(TAG
-                                            + ": Pixel easing applied to shade height animator");
-                                } else {
-                                    XposedBridge.log(TAG
-                                            + ": createHeightAnimator returned unexpected type");
+                                if (!nothingPanelAnimation) {
+                                    resetComposeRoot(root);
+                                    return;
                                 }
-                            } catch (Throwable t) {
-                                XposedBridge.log(TAG
-                                        + ": shade animator customization failed: " + t);
-                            }
-                        }
-                    });
-            XposedBridge.log(TAG
-                    + ": hooked NotificationPanelViewController.createHeightAnimator");
-        } catch (Throwable t) {
-            XposedBridge.log(TAG
-                    + ": createHeightAnimator hook unavailable: " + t);
-        }
 
-        // Diagnostic hook for the Together shade fling. It does not alter
-        // unrelated ValueAnimator instances.
-        try {
-            XposedHelpers.findAndHookMethod(
-                    controller,
-                    lpparam.classLoader,
-                    "flingToHeight",
-                    float.class, boolean.class, float.class, float.class, boolean.class,
-                    new XC_MethodHook() {
-                        @Override protected void beforeHookedMethod(MethodHookParam param) {
-                            loadSettings();
-                            if (pixelPanelAnimation) {
-                                XposedBridge.log(TAG
-                                        + ": Together shade fling detected, expanding="
-                                        + param.args[1]);
+                                float fraction = XposedHelpers.getFloatField(
+                                        param.thisObject, "mExpandedFraction");
+                                fraction = Math.max(0f, Math.min(1f, fraction));
+
+                                // A soft lift + fade + scale, inspired by Nothing OS.
+                                // Smoothstep keeps the gesture continuous in both directions.
+                                float progress = fraction * fraction * (3f - 2f * fraction);
+                                float density = root.getResources()
+                                        .getDisplayMetrics().density;
+                                float liftPx = 24f * density * (1f - progress);
+                                float scale = 0.965f + (0.035f * progress);
+                                float alpha = 0.84f + (0.16f * progress);
+
+                                root.setPivotX(root.getWidth() * 0.5f);
+                                root.setPivotY(root.getHeight() * 0.5f);
+                                root.setTranslationY(rootBaseTranslationY + liftPx);
+                                root.setScaleX(rootBaseScaleX * scale);
+                                root.setScaleY(rootBaseScaleY * scale);
+                                root.setAlpha(rootBaseAlpha * alpha);
+                            } catch (Throwable t) {
+                                XposedBridge.log(TAG + ": Nothing-style motion failed: " + t);
                             }
                         }
                     });
             XposedBridge.log(TAG
-                    + ": hooked NotificationPanelViewController.flingToHeight");
+                    + ": hooked NotificationPanelViewController.setExpandedHeightInternal");
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": panel fling hook unavailable: " + t);
+            XposedBridge.log(TAG + ": shade expansion hook unavailable: " + t);
         }
+    }
+
+    private static void resetComposeRoot(View root) {
+        root.setTranslationY(rootBaseTranslationY);
+        root.setScaleX(rootBaseScaleX);
+        root.setScaleY(rootBaseScaleY);
+        root.setAlpha(rootBaseAlpha);
     }
 }
