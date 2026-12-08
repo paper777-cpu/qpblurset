@@ -30,6 +30,8 @@ public class QpBlurHook implements IXposedHookLoadPackage {
     private static volatile float rootBaseScaleX = 1f;
     private static volatile float rootBaseScaleY = 1f;
     private static volatile float rootBaseAlpha = 1f;
+    private static volatile boolean loggedComposeConstructor = false;
+    private static volatile boolean loggedExpansionCallback = false;
 
     private static void loadSettings() {
         long now = SystemClock.uptimeMillis();
@@ -114,8 +116,21 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                     Context.class,
                     new XC_MethodHook() {
                         @Override protected void afterHookedMethod(MethodHookParam param) {
-                            if (!(param.thisObject instanceof View)) return;
-                            View root = (View) param.thisObject;
+                            Object instance = param.thisObject;
+                            if (!loggedComposeConstructor) {
+                                loggedComposeConstructor = true;
+                                Class<?> actual = instance.getClass();
+                                XposedBridge.log(TAG + ": Compose root constructor executed; class="
+                                        + actual.getName() + ", superclass="
+                                        + (actual.getSuperclass() != null
+                                        ? actual.getSuperclass().getName() : "null")
+                                        + ", isView=" + (instance instanceof View));
+                            }
+                            if (!(instance instanceof View)) {
+                                XposedBridge.log(TAG + ": SecQSPanelComposeRoot instance is not an Android View");
+                                return;
+                            }
+                            View root = (View) instance;
                             qsComposeRootRef = new WeakReference<>(root);
                             rootBaseTranslationY = root.getTranslationY();
                             rootBaseScaleX = root.getScaleX();
@@ -143,6 +158,12 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                             try {
                                 loadSettings();
                                 View root = qsComposeRootRef.get();
+                                if (!loggedExpansionCallback) {
+                                    loggedExpansionCallback = true;
+                                    XposedBridge.log(TAG + ": expansion callback executed; composeRootCaptured="
+                                            + (root != null) + ", panelAnimationEnabled="
+                                            + nothingPanelAnimation);
+                                }
                                 if (root == null) return;
 
                                 if (!nothingPanelAnimation) {
