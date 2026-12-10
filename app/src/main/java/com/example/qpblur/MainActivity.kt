@@ -6,6 +6,8 @@ import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +55,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.consume
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -341,23 +345,41 @@ private fun BlurIntensityCard(value: Int, onValueChange: (Int) -> Unit) {
                 )
             }
             Spacer(modifier = Modifier.height(7.dp))
-            Slider(
-                value = value.toFloat(),
-                onValueChange = { onValueChange(it.roundToInt().coerceIn(0, 250)) },
-                valueRange = 0f..250f,
-                steps = 249,
-                colors = SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.primary,
-                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                    inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
-                    activeTickColor = Color.Transparent,
-                    inactiveTickColor = Color.Transparent
-                ),
+            val sliderAccent = MaterialTheme.colorScheme.primary
+            val sliderFraction = (value / 250f).coerceIn(0f, 1f)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .graphicsLayer { scaleY = 1.45f }
-            )
+                    .clip(RoundedCornerShape(50))
+                    .pointerInput(Unit) {
+                        detectTapGestures { offset ->
+                            onValueChange((offset.x / size.width * 250f).roundToInt().coerceIn(0, 250))
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, _ ->
+                            change.consume()
+                            onValueChange((change.position.x / size.width * 250f).roundToInt().coerceIn(0, 250))
+                        }
+                    },
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(26.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(sliderAccent.copy(alpha = 0.20f))
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(sliderFraction.coerceAtLeast(0.035f))
+                        .height(26.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(sliderAccent)
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -419,7 +441,7 @@ private fun DescriptionCard() {
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "QPBlurSet membantu mengatur intensitas blur Quick Panel One UI dengan mudah. Sesuaikan tingkat blur sesuai preferensi, lihat hasilnya melalui Live Preview, lalu terapkan perubahan menggunakan tombol di bagian atas.",
+                text = "QPBlurSet lets you customize the Quick Panel blur intensity on One UI. Adjust the blur to match your preference, preview the result instantly, and apply your changes with the restart button above.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
                 lineHeight = 19.sp
