@@ -29,6 +29,12 @@ android {
         }
     }
 
+    lint {
+        // This module is distributed as a privately sideloaded LSPosed companion app.
+        // Keep targetSdk 28 for existing runtime behavior; suppress only the Play Store policy lint.
+        disable 'ExpiredTargetSdkVersion'
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
