@@ -24,10 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -114,7 +112,7 @@ class MainActivity : ComponentActivity() {
                             .padding(horizontal = 18.dp, vertical = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Header()
+                        Header(onRestart = { showRestartDialog = true })
                         QuickPanelPreview(value = blurValue)
                         BlurIntensityCard(
                             value = blurValue,
@@ -123,7 +121,7 @@ class MainActivity : ComponentActivity() {
                                 preferences.edit().putInt("blur_percent", newValue).apply()
                             }
                         )
-                        RestartCard(onRun = { showRestartDialog = true })
+                        DescriptionCard()
                         Text(
                             text = "djx 갤럭시 A24",
                             color = Accent,
@@ -208,38 +206,58 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Header() {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxWidth()
+private fun Header(onRestart: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp)
     ) {
         Surface(
             shape = RoundedCornerShape(15.dp),
             color = Accent.copy(alpha = 0.13f),
-            modifier = Modifier.size(52.dp)
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .size(46.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = "Settings",
+                    imageVector = Icons.Outlined.WaterDrop,
+                    contentDescription = "QPBlurSet",
                     tint = Accent,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(27.dp)
                 )
             }
         }
-        Column(modifier = Modifier.weight(1f)) {
+
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Text(
                 text = "QPBlurSet",
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 27.sp,
-                lineHeight = 31.sp,
+                fontSize = 25.sp,
+                lineHeight = 29.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = "Quick Panel Blur Settings",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp
+                fontSize = 12.sp
+            )
+        }
+
+        IconButton(
+            onClick = onRestart,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .size(48.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Refresh,
+                contentDescription = "Apply settings and restart SystemUI",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(31.dp)
             )
         }
     }
@@ -255,7 +273,7 @@ private fun QuickPanelPreview(value: Int) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(208.dp)
+            .height(112.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(if (MaterialTheme.colorScheme.background == Color(0xFF101218)) Color(0xFF252B38) else Color(0xFF343A49))
     ) {
@@ -389,49 +407,22 @@ private fun PresetButton(
 }
 
 @Composable
-private fun RestartCard(onRun: () -> Unit) {
+private fun DescriptionCard() {
     SoftCard {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = "Apply Settings",
+                text = "About QPBlurSet",
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
             )
-            Spacer(modifier = Modifier.height(13.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Applying changes will restart SystemUI to refresh the Quick Panel. Save all work first.",
+                text = "QPBlurSet membantu mengatur intensitas blur Quick Panel One UI dengan mudah. Sesuaikan tingkat blur sesuai preferensi, lihat hasilnya melalui Live Preview, lalu terapkan perubahan menggunakan tombol di bagian atas.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
-                lineHeight = 18.sp,
-                textAlign = TextAlign.Center
+                lineHeight = 19.sp
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(
-                onClick = onRun,
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Accent,
-                    contentColor = Color.White
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier.size(19.dp)
-                )
-                Spacer(modifier = Modifier.width(9.dp))
-                Text(
-                    text = "Apply & Restart SystemUI",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp
-                )
-            }
         }
     }
 }
