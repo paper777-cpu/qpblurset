@@ -27,12 +27,12 @@ jobs:
           gradle-version: '8.7'
       - name: Build debug APK
         run: |
-          gradle --no-daemon :app:assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/qpblurset.apk
+          gradle --no-daemon :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/qpblurset-release.apk
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: qpblurset-v2.6.8-ui-redesign
-          path: app/build/outputs/apk/debug/qpblurset.apk
+          name: qpblurset-v2.6.8-ui-redesign-optimized
+          path: app/build/outputs/apk/release/qpblurset-release.apk
           if-no-files-found: error
 
