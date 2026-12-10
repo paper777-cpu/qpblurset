@@ -35,3 +35,4 @@ jobs:
           name: qpblurset-v2.6.8-ui-redesign
           path: app/build/outputs/apk/debug/qpblurset.apk
           if-no-files-found: error
+
