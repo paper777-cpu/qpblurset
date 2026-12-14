@@ -230,14 +230,14 @@ private fun Header() {
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "QPBlurSet",
+                text = "One UI Glass",
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 27.sp,
                 lineHeight = 31.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Quick Panel Blur Settings",
+                text = "Quick Panel & Lock Screen Glass",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp
             )
