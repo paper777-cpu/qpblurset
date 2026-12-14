@@ -3,10 +3,10 @@
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="28" />
     <application
         android:allowBackup="false"
-        android:label="QPBlurSet"
+        android:label="One UI Glass"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <meta-data android:name="xposedmodule" android:value="true" />
-        <meta-data android:name="xposeddescription" android:value="Set Quick Panel background blur intensity from 0% to 250%." />
+        <meta-data android:name="xposeddescription" android:value="Unified Quick Panel blur and lockscreen glass effects for Samsung One UI." />
         <meta-data android:name="xposedminversion" android:value="82" />
         <provider
             android:name=".BlurSettingsProvider"
