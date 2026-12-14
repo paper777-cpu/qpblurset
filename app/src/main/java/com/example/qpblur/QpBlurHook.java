@@ -11,7 +11,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 public class QpBlurHook implements IXposedHookLoadPackage {
     private static final String TAG = "QPBlurSet";
-    private static final Uri SETTINGS_URI = Uri.parse("content://com.example.qpblur.settings/blur");
+    private static final Uri SETTINGS_URI = Uri.parse("content://dev.oneuiglass.settings/blur");
     private static volatile boolean settingLoaded = false;
     private static volatile int blurValue = 0;
 
