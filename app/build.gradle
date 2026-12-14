@@ -9,7 +9,7 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.example.qpblur'
+        applicationId 'dev.oneuiglass'
         minSdk 23
         targetSdk 28
         versionCode 300
