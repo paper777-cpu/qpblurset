@@ -91,8 +91,6 @@ Download
   <a href="https://github.com/paper777-cpu/qpblurset/releases/latest">
     <strong>Download QPBlurSet</strong>
   </a>
-</p>
-Current Release: v1.0.0
 
 ---
 
