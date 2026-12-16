@@ -93,8 +93,6 @@ Download
   </a>
 </p>Developer
 
-Project: QPBlurSet
-
 Current Release: v1.0.0
 
 ---
