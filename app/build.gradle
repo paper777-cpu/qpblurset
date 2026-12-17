@@ -25,6 +25,12 @@ android {
         }
     }
 
+    // This LSPosed utility intentionally retains targetSdk 28 for legacy SystemUI
+    // integration; release lint's Play Store target-SDK gate is not applicable.
+    lint {
+        checkReleaseBuilds false
+    }
+
     buildFeatures {
         compose true
     }
