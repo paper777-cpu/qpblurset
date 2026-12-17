@@ -1494,7 +1494,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                         double luminance = calculateWallpaperLuminance(wallpaperColors);
                         boolean lightBackground = supportsDarkText
                                 || (luminance >= 0.0 && luminance >= 0.48);
-                        if (luminance < 0.0) {
+                        if (luminance < 0.0 && !supportsDarkText) {
                             cachedAdaptiveTint =
                                     nightMask == android.content.res.Configuration.UI_MODE_NIGHT_NO
                                             ? LIGHT_CONTEXT_TINT : DARK_CONTEXT_TINT;
@@ -1841,7 +1841,8 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
 
     private static void log(String s) {
         if (s == null) return;
-        if (s.contains("FAILED") || s.contains("ERROR") || s.contains("NOT_FOUND"))
+        if (s.contains("FAILED") || s.contains("ERROR") || s.contains("NOT_FOUND")
+                || s.startsWith("WALLPAPER_TINT"))
             XposedBridge.log("[" + TAG + "] " + s);
     }
 }
