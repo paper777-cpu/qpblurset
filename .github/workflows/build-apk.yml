@@ -2,7 +2,7 @@ name: Build QPBlurSet APK
 
 on:
   push:
-    branches: [ main, unified-module ]
+    branches: [ main, unified-module, unified-blur-v1.3 ]
     paths:
       - '**'
   workflow_dispatch:
@@ -32,6 +32,6 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: qpblurset-v2.6.8-unified
+          name: qpblurset-v2.6.9-unified
           path: app/build/outputs/apk/debug/qpblurset.apk
           if-no-files-found: error
