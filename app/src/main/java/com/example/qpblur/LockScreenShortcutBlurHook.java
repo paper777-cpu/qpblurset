@@ -36,9 +36,13 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     private final Set<View> effectChildLayoutListeners =
             Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
     private volatile Field shortcutCirclePaintField;
-    // Cache the adaptive tint by UI night mode; never inspect colors during onDraw.
+    // Wallpaper-derived tint is refreshed only on attach/configuration/wallpaper events.
     private volatile int cachedNightMask = -1;
     private volatile int cachedAdaptiveTint = 0x26FFFFFF;
+    private volatile boolean wallpaperColorsDirty = true;
+    private volatile boolean wallpaperReceiverRegistered = false;
+    private final Set<View> wallpaperBlurHosts =
+            Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam p) {
@@ -129,6 +133,10 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                     XposedBridge.hookAllMethods(areaClass, methodName, new XC_MethodHook() {
                         @Override protected void afterHookedMethod(MethodHookParam q) {
                             View area = (View) q.thisObject;
+                            if ("onAttachedToWindow".equals(methodName)
+                                    || "onConfigurationChanged".equals(methodName)) {
+                                wallpaperColorsDirty = true;
+                            }
                             log("KEYGUARD_AREA event=" + methodName
                                     + " size=" + area.getWidth() + "x" + area.getHeight()
                                     + " attached=" + area.isAttachedToWindow()
@@ -515,6 +523,10 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 || !(host instanceof ViewGroup)) return;
         if (!host.isAttachedToWindow() || host.getVisibility() != View.VISIBLE
                 || !host.isShown()) return;
+        synchronized (wallpaperBlurHosts) {
+            wallpaperBlurHosts.add(host);
+        }
+        ensureWallpaperChangeReceiver(host);
         ViewGroup group = (ViewGroup) host;
         if (group.getChildCount() == 0) {
             log("EFFECT_BLUR_NO_CHILD host=" + viewId(host) + " source=" + source);
@@ -1401,9 +1413,42 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     private static final int DARK_CONTEXT_TINT = 0x26FFFFFF; // white, alpha 38
 
     /**
-     * Resolve tint from the current UI night mode and cache it until the mode changes.
-     * This is intentionally called only while synchronizing the existing blur drawable,
-     * never from onDraw. Night mode is a lightweight context hint, not wallpaper sampling.
+     * Register once for wallpaper changes. The receiver only invalidates the cache
+     * and reapplies the tint to the two existing shortcut effect hosts.
+     */
+    private void ensureWallpaperChangeReceiver(View targetView) {
+        if (wallpaperReceiverRegistered || targetView == null) return;
+        synchronized (this) {
+            if (wallpaperReceiverRegistered) return;
+            try {
+                android.content.Context context = targetView.getContext().getApplicationContext();
+                if (context == null) context = targetView.getContext();
+                android.content.IntentFilter filter =
+                        new android.content.IntentFilter("android.intent.action.WALLPAPER_CHANGED");
+                context.registerReceiver(new android.content.BroadcastReceiver() {
+                    @Override public void onReceive(android.content.Context receiverContext,
+                            android.content.Intent intent) {
+                        wallpaperColorsDirty = true;
+                        java.util.ArrayList<View> hosts = new java.util.ArrayList<>();
+                        synchronized (wallpaperBlurHosts) {
+                            hosts.addAll(wallpaperBlurHosts);
+                        }
+                        for (View host : hosts) {
+                            if (host != null && host.isAttachedToWindow())
+                                syncEffectChildBlur(host, "wallpaper-changed");
+                        }
+                    }
+                }, filter);
+                wallpaperReceiverRegistered = true;
+            } catch (Throwable ignored) {
+                // Attach/configuration refresh remains available if receiver registration fails.
+            }
+        }
+    }
+
+    /**
+     * Priority: lockscreen wallpaper colors, then system wallpaper colors,
+     * then uiMode. Wallpaper reads happen only when the cache is dirty.
      */
     private int resolveAdaptiveTintColor(View targetView) {
         int nightMask = android.content.res.Configuration.UI_MODE_NIGHT_YES;
@@ -1412,21 +1457,59 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 nightMask = targetView.getResources().getConfiguration().uiMode
                         & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
             }
-        } catch (Throwable ignored) {
-            // Keep the safe dark-context default when configuration cannot be read.
-        }
+        } catch (Throwable ignored) { }
 
-        int tint = nightMask == android.content.res.Configuration.UI_MODE_NIGHT_NO
-                ? LIGHT_CONTEXT_TINT : DARK_CONTEXT_TINT;
-        if (cachedNightMask != nightMask || cachedAdaptiveTint != tint) {
+        if (wallpaperColorsDirty) {
             synchronized (this) {
-                if (cachedNightMask != nightMask || cachedAdaptiveTint != tint) {
+                if (wallpaperColorsDirty) {
+                    Integer wallpaperColor = null;
+                    try {
+                        if (targetView != null
+                                && android.os.Build.VERSION.SDK_INT >= 27) {
+                            android.app.WallpaperManager manager =
+                                    (android.app.WallpaperManager) targetView.getContext()
+                                            .getSystemService(android.content.Context.WALLPAPER_SERVICE);
+                            if (manager != null) {
+                                android.app.WallpaperColors colors =
+                                        manager.getWallpaperColors(android.app.WallpaperManager.FLAG_LOCK);
+                                if (colors == null) {
+                                    colors = manager.getWallpaperColors(
+                                            android.app.WallpaperManager.FLAG_SYSTEM);
+                                }
+                                if (colors != null && colors.getPrimaryColor() != null) {
+                                    wallpaperColor = colors.getPrimaryColor().toArgb();
+                                }
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                        wallpaperColor = null;
+                    }
+
+                    if (wallpaperColor != null) {
+                        double luminance = calculateRelativeLuminance(wallpaperColor);
+                        cachedAdaptiveTint = luminance >= 0.5
+                                ? LIGHT_CONTEXT_TINT : DARK_CONTEXT_TINT;
+                    } else {
+                        cachedAdaptiveTint =
+                                nightMask == android.content.res.Configuration.UI_MODE_NIGHT_NO
+                                        ? LIGHT_CONTEXT_TINT : DARK_CONTEXT_TINT;
+                    }
                     cachedNightMask = nightMask;
-                    cachedAdaptiveTint = tint;
+                    wallpaperColorsDirty = false;
                 }
             }
         }
         return cachedAdaptiveTint;
+    }
+
+    private double calculateRelativeLuminance(int color) {
+        double red = android.graphics.Color.red(color) / 255.0;
+        double green = android.graphics.Color.green(color) / 255.0;
+        double blue = android.graphics.Color.blue(color) / 255.0;
+        red = red <= 0.04045 ? red / 12.92 : Math.pow((red + 0.055) / 1.055, 2.4);
+        green = green <= 0.04045 ? green / 12.92 : Math.pow((green + 0.055) / 1.055, 2.4);
+        blue = blue <= 0.04045 ? blue / 12.92 : Math.pow((blue + 0.055) / 1.055, 2.4);
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
     }
 
     /* Legacy direct-to-icon BackgroundBlurDrawable path intentionally removed.
