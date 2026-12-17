@@ -41,13 +41,9 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam p) {
         if (!"com.android.systemui".equals(p.packageName)) return;
 
-        // Minimal mode: do not instrument global View lifecycle, drawing,
-        // FaceWidget binders, or captured-blur binders. Those paths execute
-        // during unrelated SystemUI transitions (including Quick Settings).
-        // Keep only the framework blur-region dispatch probe; it runs only
-        // when Android actually submits blur regions.
+        // Hook only Samsung's lockscreen bottom area and affordance views.
+        // No global View hooks, SurfaceControl hooks, or Quick Settings hooks.
         hookKeyguardTargets(p.classLoader);
-        log("Shortcut diagnostics active; stock backgrounds and foregrounds are preserved.");
     }
 
 
@@ -249,9 +245,8 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     }
 
         /*
-     * Diagnostic-only tracing of Samsung affordance mutators.
-     * This deliberately does not modify paints, radius, backgrounds, or windows.
-     * Legacy overlay/window creation is absent from the active path.
+     * Reapply the transparent stock circle and native blur after Samsung
+     * changes shortcut state. Drawing itself is handled by the dedicated onDraw hook.
      */
     private void hookAffordanceMutators(Class<?> affordance) {
         for (Method method : affordance.getDeclaredMethods()) {
@@ -259,7 +254,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             String lower = name.toLowerCase(Locale.ROOT);
             if (!(lower.contains("circle") || lower.contains("background")
                     || lower.contains("blur") || lower.contains("radius")
-                    || lower.contains("draw"))) continue;
+                    )) continue;
             if ("ondraw".equals(lower)) continue;
             try {
                 method.setAccessible(true);
@@ -1676,7 +1671,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
 
     private static void log(String s) {
         if (s == null) return;
-        if (s.contains("FAILED") || s.contains("ERROR"))
+        if (s.contains("FAILED") || s.contains("ERROR") || s.contains("NOT_FOUND"))
             XposedBridge.log("[" + TAG + "] " + s);
     }
 }
