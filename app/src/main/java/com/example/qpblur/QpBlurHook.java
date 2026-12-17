@@ -53,5 +53,12 @@ public class QpBlurHook implements IXposedHookLoadPackage {
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": failed to hook QSColorCurve " + t);
         }
+
+        try {
+            new LockScreenShortcutBlurHook().handleLoadPackage(lpparam);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": lockscreen shortcut hook failed: " + t);
+        }
+
     }
 }
