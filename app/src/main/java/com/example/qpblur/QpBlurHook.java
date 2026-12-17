@@ -30,9 +30,6 @@ public class QpBlurHook implements IXposedHookLoadPackage {
     private static volatile float rootBaseScaleX = 1f;
     private static volatile float rootBaseScaleY = 1f;
     private static volatile float rootBaseAlpha = 1f;
-    private static volatile boolean loggedComposeConstructor = false;
-    private static volatile boolean loggedExpansionCallback = false;
-    private static volatile long lastMotionDiagnosticMs = 0L;
     private static volatile boolean springInitialized = false;
     private static volatile float springPosition = 0f;
     private static volatile float springVelocity = 0f;
@@ -58,7 +55,6 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                 Bundle result = app.getContentResolver().call(
                         SETTINGS_URI, "getFeatureSettings", null, null);
                 if (result == null) {
-                    XposedBridge.log(TAG + ": settings provider returned null");
                     return;
                 }
 
@@ -79,6 +75,11 @@ public class QpBlurHook implements IXposedHookLoadPackage {
 
         hookBlur(lpparam);
         hookNothingPanelMotion(lpparam);
+        try {
+            new LockScreenShortcutBlurHook().handleLoadPackage(lpparam);
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + ": lockscreen shortcut hook failed: " + t);
+        }
     }
 
     private static void hookBlur(XC_LoadPackage.LoadPackageParam lpparam) {
@@ -102,7 +103,6 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                             }
                         }
                     });
-            XposedBridge.log(TAG + ": hooked QSColorCurve.setFraction");
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": QSColorCurve hook unavailable: " + t);
         }
@@ -122,22 +122,12 @@ public class QpBlurHook implements IXposedHookLoadPackage {
             Class<?> rootClass = XposedHelpers.findClass(composeRoot, lpparam.classLoader);
             java.lang.reflect.Constructor<?>[] constructors =
                     rootClass.getDeclaredConstructors();
-            int hookedConstructors = 0;
             for (java.lang.reflect.Constructor<?> constructor : constructors) {
                 final String signature = constructor.toGenericString();
                 try {
                     XposedBridge.hookMethod(constructor, new XC_MethodHook() {
                         @Override protected void afterHookedMethod(MethodHookParam param) {
                             Object instance = param.thisObject;
-                            if (!loggedComposeConstructor) {
-                                loggedComposeConstructor = true;
-                                Class<?> actual = instance.getClass();
-                                XposedBridge.log(TAG + ": Compose root constructor executed; signature="
-                                        + signature + ", class=" + actual.getName()
-                                        + ", superclass=" + (actual.getSuperclass() != null
-                                        ? actual.getSuperclass().getName() : "null")
-                                        + ", isView=" + (instance instanceof View));
-                            }
                             if (!(instance instanceof View)) {
                                 return;
                             }
@@ -147,18 +137,13 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                             rootBaseScaleX = root.getScaleX();
                             rootBaseScaleY = root.getScaleY();
                             rootBaseAlpha = root.getAlpha();
-                            XposedBridge.log(TAG + ": captured Samsung QS Compose root");
                         }
                     });
-                    hookedConstructors++;
-                    XposedBridge.log(TAG + ": hooked Compose root ctor: " + signature);
                 } catch (Throwable hookError) {
                     XposedBridge.log(TAG + ": failed Compose root ctor hook "
                             + signature + ": " + hookError);
                 }
             }
-            XposedBridge.log(TAG + ": SecQSPanelComposeRoot declared constructors="
-                    + constructors.length + ", hooked=" + hookedConstructors);
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": QS Compose root hook unavailable: " + t);
         }
@@ -177,12 +162,6 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                             try {
                                 loadSettings();
                                 View root = qsComposeRootRef.get();
-                                if (!loggedExpansionCallback) {
-                                    loggedExpansionCallback = true;
-                                    XposedBridge.log(TAG + ": expansion callback executed; composeRootCaptured="
-                                            + (root != null) + ", panelAnimationEnabled="
-                                            + nothingPanelAnimation);
-                                }
                                 if (root == null) return;
 
                                 if (!nothingPanelAnimation) {
@@ -190,7 +169,6 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                                     return;
                                 }
 
-                                float panelFraction = ((Number) param.args[0]).floatValue();
                                 float fraction = XposedHelpers.getFloatField(
                                         param.thisObject, "mExpandedFraction");
                                 fraction = Math.max(0f, Math.min(1f, fraction));
@@ -202,31 +180,11 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                                 springTarget = fraction;
                                 scheduleSpringFrame(root);
 
-                                long diagnosticNow = SystemClock.uptimeMillis();
-                                if (diagnosticNow - lastMotionDiagnosticMs >= 600L) {
-                                    lastMotionDiagnosticMs = diagnosticNow;
-                                    View parent = root.getParent() instanceof View
-                                            ? (View) root.getParent() : null;
-                                    XposedBridge.log(TAG + ": motion diagnostic"
-                                            + " panelArg=" + panelFraction
-                                            + " expandedFraction=" + fraction
-                                            + " root=" + root.getClass().getName()
-                                            + " size=" + root.getWidth() + "x" + root.getHeight()
-                                            + " attached=" + root.isAttachedToWindow()
-                                            + " parent=" + (parent != null
-                                            ? parent.getClass().getName() : "null")
-                                            + " translationY=" + root.getTranslationY()
-                                            + " scaleX=" + root.getScaleX()
-                                            + " scaleY=" + root.getScaleY()
-                                            + " alpha=" + root.getAlpha());
-                                }
                             } catch (Throwable t) {
                                 XposedBridge.log(TAG + ": spring panel motion failed: " + t);
                             }
                         }
                     });
-            XposedBridge.log(TAG
-                    + ": hooked NotificationPanelViewController.setExpandedHeightInternal");
         } catch (Throwable t) {
             XposedBridge.log(TAG + ": shade expansion hook unavailable: " + t);
         }
