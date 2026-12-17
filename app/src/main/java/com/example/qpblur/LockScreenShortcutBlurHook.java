@@ -1492,9 +1492,20 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                         boolean supportsDarkText = (hints
                                 & android.app.WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0;
                         double luminance = calculateWallpaperLuminance(wallpaperColors);
-                        boolean lightBackground = supportsDarkText || luminance >= 0.38;
-                        cachedAdaptiveTint = lightBackground
-                                ? LIGHT_CONTEXT_TINT : DARK_CONTEXT_TINT;
+                        boolean lightBackground = supportsDarkText
+                                || (luminance >= 0.0 && luminance >= 0.48);
+                        if (luminance < 0.0) {
+                            cachedAdaptiveTint =
+                                    nightMask == android.content.res.Configuration.UI_MODE_NIGHT_NO
+                                            ? LIGHT_CONTEXT_TINT : DARK_CONTEXT_TINT;
+                            log("WALLPAPER_TINT_FALLBACK source=no_swatches"
+                                    + " uiMode=" + nightMask
+                                    + " hints=0x" + Integer.toHexString(hints)
+                                    + " tint=0x" + Integer.toHexString(cachedAdaptiveTint));
+                        } else {
+                            cachedAdaptiveTint = lightBackground
+                                    ? LIGHT_CONTEXT_TINT : DARK_CONTEXT_TINT;
+                        }
                         log("WALLPAPER_TINT source=" + wallpaperSource
                                 + " hints=0x" + Integer.toHexString(hints)
                                 + " supportsDarkText=" + supportsDarkText
@@ -1517,32 +1528,31 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     }
 
     /**
-     * Use WallpaperColors' dark-text hint first, then a population-weighted
-     * luminance across its available swatches (not only the primary swatch).
+     * Use WallpaperColors' dark-text hint first, then average the public
+     * primary, secondary and tertiary colors. Returns -1 when none are available.
      */
     private double calculateWallpaperLuminance(android.app.WallpaperColors colors) {
-        double weighted = 0.0;
-        double totalWeight = 0.0;
-        try {
-            java.util.Map<android.graphics.Color, Integer> swatches = colors.getAllColors();
-            if (swatches != null) {
-                for (java.util.Map.Entry<android.graphics.Color, Integer> entry
-                        : swatches.entrySet()) {
-                    if (entry.getKey() == null) continue;
-                    int population = entry.getValue() == null
-                            ? 1 : Math.max(1, entry.getValue());
-                    weighted += calculateRelativeLuminance(entry.getKey().toArgb()) * population;
-                    totalWeight += population;
-                }
-            }
-        } catch (Throwable ignored) { }
-        if (totalWeight > 0.0) return weighted / totalWeight;
-
+        if (colors == null) return -1.0;
+        double sum = 0.0;
+        int count = 0;
         try {
             android.graphics.Color primary = colors.getPrimaryColor();
-            if (primary != null) return calculateRelativeLuminance(primary.toArgb());
+            if (primary != null) {
+                sum += calculateRelativeLuminance(primary.toArgb());
+                count++;
+            }
+            android.graphics.Color secondary = colors.getSecondaryColor();
+            if (secondary != null) {
+                sum += calculateRelativeLuminance(secondary.toArgb());
+                count++;
+            }
+            android.graphics.Color tertiary = colors.getTertiaryColor();
+            if (tertiary != null) {
+                sum += calculateRelativeLuminance(tertiary.toArgb());
+                count++;
+            }
         } catch (Throwable ignored) { }
-        return 0.5;
+        return count == 0 ? -1.0 : sum / count;
     }
 
     private double calculateRelativeLuminance(int color) {
