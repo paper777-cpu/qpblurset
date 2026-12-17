@@ -1462,7 +1462,8 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
         if (wallpaperColorsDirty) {
             synchronized (this) {
                 if (wallpaperColorsDirty) {
-                    Integer wallpaperColor = null;
+                    android.app.WallpaperColors wallpaperColors = null;
+                    String wallpaperSource = "none";
                     try {
                         if (targetView != null
                                 && android.os.Build.VERSION.SDK_INT >= 27) {
@@ -1470,29 +1471,42 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                                     (android.app.WallpaperManager) targetView.getContext()
                                             .getSystemService(android.content.Context.WALLPAPER_SERVICE);
                             if (manager != null) {
-                                android.app.WallpaperColors colors =
-                                        manager.getWallpaperColors(android.app.WallpaperManager.FLAG_LOCK);
-                                if (colors == null) {
-                                    colors = manager.getWallpaperColors(
+                                wallpaperColors = manager.getWallpaperColors(
+                                        android.app.WallpaperManager.FLAG_LOCK);
+                                if (wallpaperColors != null) {
+                                    wallpaperSource = "lock";
+                                } else {
+                                    wallpaperColors = manager.getWallpaperColors(
                                             android.app.WallpaperManager.FLAG_SYSTEM);
-                                }
-                                if (colors != null && colors.getPrimaryColor() != null) {
-                                    wallpaperColor = colors.getPrimaryColor().toArgb();
+                                    if (wallpaperColors != null) wallpaperSource = "system";
                                 }
                             }
                         }
-                    } catch (Throwable ignored) {
-                        wallpaperColor = null;
+                    } catch (Throwable t) {
+                        wallpaperColors = null;
+                        wallpaperSource = "error";
                     }
 
-                    if (wallpaperColor != null) {
-                        double luminance = calculateRelativeLuminance(wallpaperColor);
-                        cachedAdaptiveTint = luminance >= 0.5
+                    if (wallpaperColors != null) {
+                        int hints = wallpaperColors.getColorHints();
+                        boolean supportsDarkText = (hints
+                                & android.app.WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0;
+                        double luminance = calculateWallpaperLuminance(wallpaperColors);
+                        boolean lightBackground = supportsDarkText || luminance >= 0.38;
+                        cachedAdaptiveTint = lightBackground
                                 ? LIGHT_CONTEXT_TINT : DARK_CONTEXT_TINT;
+                        log("WALLPAPER_TINT source=" + wallpaperSource
+                                + " hints=0x" + Integer.toHexString(hints)
+                                + " supportsDarkText=" + supportsDarkText
+                                + " luminance=" + String.format(java.util.Locale.US, "%.3f", luminance)
+                                + " tint=0x" + Integer.toHexString(cachedAdaptiveTint));
                     } else {
                         cachedAdaptiveTint =
                                 nightMask == android.content.res.Configuration.UI_MODE_NIGHT_NO
                                         ? LIGHT_CONTEXT_TINT : DARK_CONTEXT_TINT;
+                        log("WALLPAPER_TINT_FALLBACK source=" + wallpaperSource
+                                + " uiMode=" + nightMask
+                                + " tint=0x" + Integer.toHexString(cachedAdaptiveTint));
                     }
                     cachedNightMask = nightMask;
                     wallpaperColorsDirty = false;
@@ -1500,6 +1514,35 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             }
         }
         return cachedAdaptiveTint;
+    }
+
+    /**
+     * Use WallpaperColors' dark-text hint first, then a population-weighted
+     * luminance across its available swatches (not only the primary swatch).
+     */
+    private double calculateWallpaperLuminance(android.app.WallpaperColors colors) {
+        double weighted = 0.0;
+        double totalWeight = 0.0;
+        try {
+            java.util.Map<android.graphics.Color, Integer> swatches = colors.getAllColors();
+            if (swatches != null) {
+                for (java.util.Map.Entry<android.graphics.Color, Integer> entry
+                        : swatches.entrySet()) {
+                    if (entry.getKey() == null) continue;
+                    int population = entry.getValue() == null
+                            ? 1 : Math.max(1, entry.getValue());
+                    weighted += calculateRelativeLuminance(entry.getKey().toArgb()) * population;
+                    totalWeight += population;
+                }
+            }
+        } catch (Throwable ignored) { }
+        if (totalWeight > 0.0) return weighted / totalWeight;
+
+        try {
+            android.graphics.Color primary = colors.getPrimaryColor();
+            if (primary != null) return calculateRelativeLuminance(primary.toArgb());
+        } catch (Throwable ignored) { }
+        return 0.5;
     }
 
     private double calculateRelativeLuminance(int color) {
