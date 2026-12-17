@@ -36,13 +36,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     private final Set<View> effectChildLayoutListeners =
             Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
     private volatile Field shortcutCirclePaintField;
-    // Wallpaper-derived tint is refreshed only on attach/configuration/wallpaper events.
-    private volatile int cachedNightMask = -1;
-    private volatile int cachedAdaptiveTint = 0x26FFFFFF;
-    private volatile boolean wallpaperColorsDirty = true;
-    private volatile boolean wallpaperReceiverRegistered = false;
-    private final Set<View> wallpaperBlurHosts =
-            Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam p) {
@@ -133,10 +126,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                     XposedBridge.hookAllMethods(areaClass, methodName, new XC_MethodHook() {
                         @Override protected void afterHookedMethod(MethodHookParam q) {
                             View area = (View) q.thisObject;
-                            if ("onAttachedToWindow".equals(methodName)
-                                    || "onConfigurationChanged".equals(methodName)) {
-                                wallpaperColorsDirty = true;
-                            }
                             log("KEYGUARD_AREA event=" + methodName
                                     + " size=" + area.getWidth() + "x" + area.getHeight()
                                     + " attached=" + area.isAttachedToWindow()
@@ -523,10 +512,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 || !(host instanceof ViewGroup)) return;
         if (!host.isAttachedToWindow() || host.getVisibility() != View.VISIBLE
                 || !host.isShown()) return;
-        synchronized (wallpaperBlurHosts) {
-            wallpaperBlurHosts.add(host);
-        }
-        ensureWallpaperChangeReceiver(host);
         ViewGroup group = (ViewGroup) host;
         if (group.getChildCount() == 0) {
             log("EFFECT_BLUR_NO_CHILD host=" + viewId(host) + " source=" + source);
@@ -590,8 +575,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             corner.invoke(drawable, Math.min(target.getWidth(), target.getHeight()) / 2f);
             Method color = type.getDeclaredMethod("setColor", int.class);
             color.setAccessible(true);
-            int adaptiveTint = resolveAdaptiveTintColor(target);
-            color.invoke(drawable, adaptiveTint);
+            color.invoke(drawable, FIXED_SHORTCUT_TINT);
             drawable.setAlpha(255);
             drawable.setVisible(true, true);
 
@@ -600,7 +584,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 log("EFFECT_BLUR_ATTACHED host=" + viewId(host)
                         + " childIndex=0 size=" + target.getWidth() + "x" + target.getHeight()
                         + " radius=" + EFFECT_CHILD_BLUR_RADIUS_PX
-                        + " tint=0x" + Integer.toHexString(adaptiveTint) + " source=" + source);
+                        + " tint=0x" + Integer.toHexString(FIXED_SHORTCUT_TINT) + " source=" + source);
             } else if (target.getBackground() != drawable) {
                 log("EFFECT_BLUR_REATTACH_SKIPPED host=" + viewId(host)
                         + " reason=background-replaced source=" + source);
@@ -1409,161 +1393,8 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
      */
     // Keep this drawable exclusively on index-0 of *_effectview.
     private static final int EFFECT_CHILD_BLUR_RADIUS_PX = 80;
-    private static final int LIGHT_CONTEXT_TINT = 0x2C181C24; // dark grey, alpha 44
-    private static final int DARK_CONTEXT_TINT = 0x26FFFFFF; // white, alpha 38
-
-    /**
-     * Register once for wallpaper changes. The receiver only invalidates the cache
-     * and reapplies the tint to the two existing shortcut effect hosts.
-     */
-    private void ensureWallpaperChangeReceiver(View targetView) {
-        if (wallpaperReceiverRegistered || targetView == null) return;
-        synchronized (this) {
-            if (wallpaperReceiverRegistered) return;
-            try {
-                android.content.Context context = targetView.getContext().getApplicationContext();
-                if (context == null) context = targetView.getContext();
-                android.content.IntentFilter filter =
-                        new android.content.IntentFilter("android.intent.action.WALLPAPER_CHANGED");
-                context.registerReceiver(new android.content.BroadcastReceiver() {
-                    @Override public void onReceive(android.content.Context receiverContext,
-                            android.content.Intent intent) {
-                        wallpaperColorsDirty = true;
-                        java.util.ArrayList<View> hosts = new java.util.ArrayList<>();
-                        synchronized (wallpaperBlurHosts) {
-                            hosts.addAll(wallpaperBlurHosts);
-                        }
-                        for (View host : hosts) {
-                            if (host != null && host.isAttachedToWindow())
-                                syncEffectChildBlur(host, "wallpaper-changed");
-                        }
-                    }
-                }, filter);
-                wallpaperReceiverRegistered = true;
-            } catch (Throwable ignored) {
-                // Attach/configuration refresh remains available if receiver registration fails.
-            }
-        }
-    }
-
-    /**
-     * Priority: lockscreen wallpaper colors, then system wallpaper colors,
-     * then uiMode. Wallpaper reads happen only when the cache is dirty.
-     */
-    private int resolveAdaptiveTintColor(View targetView) {
-        int nightMask = android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        try {
-            if (targetView != null && targetView.getResources() != null) {
-                nightMask = targetView.getResources().getConfiguration().uiMode
-                        & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
-            }
-        } catch (Throwable ignored) { }
-
-        if (wallpaperColorsDirty) {
-            synchronized (this) {
-                if (wallpaperColorsDirty) {
-                    android.app.WallpaperColors wallpaperColors = null;
-                    String wallpaperSource = "none";
-                    try {
-                        if (targetView != null
-                                && android.os.Build.VERSION.SDK_INT >= 27) {
-                            android.app.WallpaperManager manager =
-                                    (android.app.WallpaperManager) targetView.getContext()
-                                            .getSystemService(android.content.Context.WALLPAPER_SERVICE);
-                            if (manager != null) {
-                                wallpaperColors = manager.getWallpaperColors(
-                                        android.app.WallpaperManager.FLAG_LOCK);
-                                if (wallpaperColors != null) {
-                                    wallpaperSource = "lock";
-                                } else {
-                                    wallpaperColors = manager.getWallpaperColors(
-                                            android.app.WallpaperManager.FLAG_SYSTEM);
-                                    if (wallpaperColors != null) wallpaperSource = "system";
-                                }
-                            }
-                        }
-                    } catch (Throwable t) {
-                        wallpaperColors = null;
-                        wallpaperSource = "error";
-                    }
-
-                    if (wallpaperColors != null) {
-                        int hints = wallpaperColors.getColorHints();
-                        boolean supportsDarkText = (hints
-                                & android.app.WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0;
-                        double luminance = calculateWallpaperLuminance(wallpaperColors);
-                        boolean lightBackground = supportsDarkText
-                                || (luminance >= 0.0 && luminance >= 0.48);
-                        if (luminance < 0.0 && !supportsDarkText) {
-                            cachedAdaptiveTint =
-                                    nightMask == android.content.res.Configuration.UI_MODE_NIGHT_NO
-                                            ? LIGHT_CONTEXT_TINT : DARK_CONTEXT_TINT;
-                            log("WALLPAPER_TINT_FALLBACK source=no_swatches"
-                                    + " uiMode=" + nightMask
-                                    + " hints=0x" + Integer.toHexString(hints)
-                                    + " tint=0x" + Integer.toHexString(cachedAdaptiveTint));
-                        } else {
-                            cachedAdaptiveTint = lightBackground
-                                    ? LIGHT_CONTEXT_TINT : DARK_CONTEXT_TINT;
-                        }
-                        log("WALLPAPER_TINT source=" + wallpaperSource
-                                + " hints=0x" + Integer.toHexString(hints)
-                                + " supportsDarkText=" + supportsDarkText
-                                + " luminance=" + String.format(java.util.Locale.US, "%.3f", luminance)
-                                + " tint=0x" + Integer.toHexString(cachedAdaptiveTint));
-                    } else {
-                        cachedAdaptiveTint =
-                                nightMask == android.content.res.Configuration.UI_MODE_NIGHT_NO
-                                        ? LIGHT_CONTEXT_TINT : DARK_CONTEXT_TINT;
-                        log("WALLPAPER_TINT_FALLBACK source=" + wallpaperSource
-                                + " uiMode=" + nightMask
-                                + " tint=0x" + Integer.toHexString(cachedAdaptiveTint));
-                    }
-                    cachedNightMask = nightMask;
-                    wallpaperColorsDirty = false;
-                }
-            }
-        }
-        return cachedAdaptiveTint;
-    }
-
-    /**
-     * Use WallpaperColors' dark-text hint first, then average the public
-     * primary, secondary and tertiary colors. Returns -1 when none are available.
-     */
-    private double calculateWallpaperLuminance(android.app.WallpaperColors colors) {
-        if (colors == null) return -1.0;
-        double sum = 0.0;
-        int count = 0;
-        try {
-            android.graphics.Color primary = colors.getPrimaryColor();
-            if (primary != null) {
-                sum += calculateRelativeLuminance(primary.toArgb());
-                count++;
-            }
-            android.graphics.Color secondary = colors.getSecondaryColor();
-            if (secondary != null) {
-                sum += calculateRelativeLuminance(secondary.toArgb());
-                count++;
-            }
-            android.graphics.Color tertiary = colors.getTertiaryColor();
-            if (tertiary != null) {
-                sum += calculateRelativeLuminance(tertiary.toArgb());
-                count++;
-            }
-        } catch (Throwable ignored) { }
-        return count == 0 ? -1.0 : sum / count;
-    }
-
-    private double calculateRelativeLuminance(int color) {
-        double red = android.graphics.Color.red(color) / 255.0;
-        double green = android.graphics.Color.green(color) / 255.0;
-        double blue = android.graphics.Color.blue(color) / 255.0;
-        red = red <= 0.04045 ? red / 12.92 : Math.pow((red + 0.055) / 1.055, 2.4);
-        green = green <= 0.04045 ? green / 12.92 : Math.pow((green + 0.055) / 1.055, 2.4);
-        blue = blue <= 0.04045 ? blue / 12.92 : Math.pow((blue + 0.055) / 1.055, 2.4);
-        return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-    }
+    // Fixed light-mode appearance: dark translucent blue-grey, independent of wallpaper/uiMode.
+    private static final int FIXED_SHORTCUT_TINT = 0x382A3044; // Color.argb(56, 42, 48, 68)
 
     /* Legacy direct-to-icon BackgroundBlurDrawable path intentionally removed.
      * Blur is attached only to the existing effect-container child.
