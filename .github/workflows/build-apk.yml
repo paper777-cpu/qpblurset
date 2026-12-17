@@ -1,3 +1,4 @@
+# Release workflow: build the exact pushed branch revision.
 name: Build QPBlurSet APK
 
 on:
