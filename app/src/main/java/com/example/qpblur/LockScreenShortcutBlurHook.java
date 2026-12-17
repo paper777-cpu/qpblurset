@@ -124,7 +124,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     private void hookKeyguardTargets(ClassLoader loader) {
         try {
             Class<?> areaClass = XposedHelpers.findClass(SEC_AREA, loader);
-            for (String methodName : new String[]{"onAttachedToWindow", "onFinishInflate"}) {
+            for (String methodName : new String[]{"onAttachedToWindow", "onFinishInflate", "onConfigurationChanged"}) {
                 try {
                     XposedBridge.hookAllMethods(areaClass, methodName, new XC_MethodHook() {
                         @Override protected void afterHookedMethod(MethodHookParam q) {
