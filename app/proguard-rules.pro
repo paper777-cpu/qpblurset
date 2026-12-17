@@ -1,8 +1,11 @@
-# The Xposed entry point is referenced by assets/xposed_init, not Java code.
--keep class com.example.qpblur.QpBlurHook { *; }
--keep class com.example.qpblur.LockScreenShortcutBlurHook { *; }
+# The framework loads this class by name from assets/xposed_init.
+-keep class com.example.qpblur.QpBlurHook {
+    public <init>();
+    public void handleLoadPackage(de.robv.android.xposed.callbacks.XC_LoadPackage$LoadPackageParam);
+}
+
+# Android instantiates this provider from the manifest.
 -keep class com.example.qpblur.BlurSettingsProvider { *; }
 
-# Preserve metadata used by the Xposed API and Kotlin runtime.
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 -dontwarn de.robv.android.xposed.**
