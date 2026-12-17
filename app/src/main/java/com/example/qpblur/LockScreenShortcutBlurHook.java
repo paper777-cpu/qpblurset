@@ -36,6 +36,9 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     private final Set<View> effectChildLayoutListeners =
             Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
     private volatile Field shortcutCirclePaintField;
+    // Cache the adaptive tint by UI night mode; never inspect colors during onDraw.
+    private volatile int cachedNightMask = -1;
+    private volatile int cachedAdaptiveTint = 0x26FFFFFF;
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam p) {
@@ -575,7 +578,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             corner.invoke(drawable, Math.min(target.getWidth(), target.getHeight()) / 2f);
             Method color = type.getDeclaredMethod("setColor", int.class);
             color.setAccessible(true);
-            color.invoke(drawable, EFFECT_CHILD_BLUR_TINT);
+            int adaptiveTint = resolveAdaptiveTintColor(target);\n            color.invoke(drawable, adaptiveTint);
             drawable.setAlpha(255);
             drawable.setVisible(true, true);
 
@@ -583,7 +586,8 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 target.setBackground(drawable);
                 log("EFFECT_BLUR_ATTACHED host=" + viewId(host)
                         + " childIndex=0 size=" + target.getWidth() + "x" + target.getHeight()
-                        + " radius=" + EFFECT_CHILD_BLUR_RADIUS_PX + " tint=0x37ffffff source=" + source);
+                        + " radius=" + EFFECT_CHILD_BLUR_RADIUS_PX
+                        + " tint=0x" + Integer.toHexString(adaptiveTint) + " source=" + source);
             } else if (target.getBackground() != drawable) {
                 log("EFFECT_BLUR_REATTACH_SKIPPED host=" + viewId(host)
                         + " reason=background-replaced source=" + source);
@@ -1390,10 +1394,39 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
      * a translucent black circular surface, without compositor blur APIs.
      * Only the two shortcut effect FrameLayouts are changed.
      */
-    // Initial stronger-glass test: 80 px blur with 55/255 white tint.
     // Keep this drawable exclusively on index-0 of *_effectview.
     private static final int EFFECT_CHILD_BLUR_RADIUS_PX = 80;
-    private static final int EFFECT_CHILD_BLUR_TINT = 0x37FFFFFF;
+    private static final int LIGHT_CONTEXT_TINT = 0x2C181C24; // dark grey, alpha 44
+    private static final int DARK_CONTEXT_TINT = 0x26FFFFFF; // white, alpha 38
+
+    /**
+     * Resolve tint from the current UI night mode and cache it until the mode changes.
+     * This is intentionally called only while synchronizing the existing blur drawable,
+     * never from onDraw. Night mode is a lightweight context hint, not wallpaper sampling.
+     */
+    private int resolveAdaptiveTintColor(View targetView) {
+        int nightMask = android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        try {
+            if (targetView != null && targetView.getResources() != null) {
+                nightMask = targetView.getResources().getConfiguration().uiMode
+                        & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+            }
+        } catch (Throwable ignored) {
+            // Keep the safe dark-context default when configuration cannot be read.
+        }
+
+        int tint = nightMask == android.content.res.Configuration.UI_MODE_NIGHT_NO
+                ? LIGHT_CONTEXT_TINT : DARK_CONTEXT_TINT;
+        if (cachedNightMask != nightMask || cachedAdaptiveTint != tint) {
+            synchronized (this) {
+                if (cachedNightMask != nightMask || cachedAdaptiveTint != tint) {
+                    cachedNightMask = nightMask;
+                    cachedAdaptiveTint = tint;
+                }
+            }
+        }
+        return cachedAdaptiveTint;
+    }
 
     /* Legacy direct-to-icon BackgroundBlurDrawable path intentionally removed.
      * Blur is attached only to the existing effect-container child.
