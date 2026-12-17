@@ -35,6 +35,9 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             Collections.synchronizedMap(new WeakHashMap<View, android.graphics.drawable.Drawable>());
     private final Set<View> effectChildLayoutListeners =
             Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
+    // Emit a compact diagnostic only when the native blur surface state changes.
+    private final Map<View, String> lastEffectSurfaceState =
+            Collections.synchronizedMap(new WeakHashMap<View, String>());
     private volatile Field shortcutCirclePaintField;
 
     @Override
@@ -534,6 +537,25 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 drawable = effectChildBlurDrawables.get(target);
             }
             android.graphics.drawable.Drawable current = target.getBackground();
+            String bgName = current == null ? "null" : current.getClass().getName();
+            String state = "host=" + viewId(host)
+                    + " child@" + Integer.toHexString(System.identityHashCode(target))
+                    + " size=" + target.getWidth() + "x" + target.getHeight()
+                    + " attached=" + target.isAttachedToWindow()
+                    + " shown=" + target.isShown()
+                    + " visibility=" + target.getVisibility()
+                    + " background=" + bgName
+                    + " background@" + (current == null ? "0" :
+                        Integer.toHexString(System.identityHashCode(current)))
+                    + " expectedBlur@" + (drawable == null ? "none" :
+                        Integer.toHexString(System.identityHashCode(drawable)))
+                    + " source=" + source;
+            String previousState;
+            synchronized (lastEffectSurfaceState) {
+                previousState = lastEffectSurfaceState.put(target, state);
+            }
+            if (!state.equals(previousState))
+                log("EFFECT_BLUR_STATE " + state);
             if (drawable == null) {
                 if (current != null) {
                     log("EFFECT_BLUR_PRESERVE_BACKGROUND host=" + viewId(host)
@@ -1672,8 +1694,15 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
 
     private static void log(String s) {
         if (s == null) return;
+        // Keep failures plus a small set of state-transition diagnostics.
+        // Tree dumps and per-frame success messages remain suppressed.
         if (s.contains("FAILED") || s.contains("ERROR") || s.contains("NOT_FOUND")
-                || s.startsWith("WALLPAPER_TINT"))
+                || s.startsWith("EFFECT_BLUR_STATE")
+                || s.startsWith("EFFECT_BLUR_CREATED")
+                || s.startsWith("EFFECT_BLUR_ATTACHED")
+                || s.startsWith("EFFECT_BLUR_REATTACH_SKIPPED")
+                || s.startsWith("EFFECT_BLUR_PRESERVE_BACKGROUND")
+                || s.startsWith("KEYGUARD_AREA"))
             XposedBridge.log("[" + TAG + "] " + s);
     }
 }
