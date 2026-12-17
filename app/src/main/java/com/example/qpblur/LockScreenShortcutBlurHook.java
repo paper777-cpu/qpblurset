@@ -578,7 +578,8 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             corner.invoke(drawable, Math.min(target.getWidth(), target.getHeight()) / 2f);
             Method color = type.getDeclaredMethod("setColor", int.class);
             color.setAccessible(true);
-            int adaptiveTint = resolveAdaptiveTintColor(target);\n            color.invoke(drawable, adaptiveTint);
+            int adaptiveTint = resolveAdaptiveTintColor(target);
+            color.invoke(drawable, adaptiveTint);
             drawable.setAlpha(255);
             drawable.setVisible(true, true);
 
