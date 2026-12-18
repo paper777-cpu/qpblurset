@@ -41,6 +41,10 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     // Emit a compact diagnostic only when the native blur surface state changes.
     private final Map<View, String> lastEffectSurfaceState =
             Collections.synchronizedMap(new WeakHashMap<View, String>());
+    // BackgroundBlurDrawable exposes no readable tint field on this One UI build.
+    // Remember the last successful native setColor() call per drawable instance.
+    private final Map<android.graphics.drawable.Drawable, Integer> observedShortcutBlurColors =
+            Collections.synchronizedMap(new IdentityHashMap<android.graphics.drawable.Drawable, Integer>());
     // Prevent duplicate one-frame recovery callbacks during a visibility transition.
     private final Set<View> pendingEffectBlurResync =
             Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
@@ -278,10 +282,12 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 method.setAccessible(true);
                 XposedBridge.hookMethod(method, new XC_MethodHook() {
                     @Override protected void beforeHookedMethod(MethodHookParam q) {
-                        if (!"resetBlurRectangleView".equals(name)
-                                || !(q.thisObject instanceof View)) return;
+                        if (!(q.thisObject instanceof View)) return;
                         View view = (View) q.thisObject;
-                        if (isShortcutButtonId(viewId(view)))
+                        if (!isShortcutButtonId(viewId(view))) return;
+                        if ("resetBlurRectangleView".equals(name) || "updateBgBlur".equals(name))
+                            invalidateShortcutBlurColor(view);
+                        if ("resetBlurRectangleView".equals(name))
                             logEffectResetSnapshot(view, "BEFORE_ORIGINAL", name);
                     }
                     @Override protected void afterHookedMethod(MethodHookParam q) {
@@ -845,8 +851,32 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     }
 
     private boolean blurColorMatches(android.graphics.drawable.Drawable drawable, int wanted) {
-        return numericFieldMatches(drawable, new String[]{"color"}, wanted)
-                || numericFieldMatches(drawable, new String[]{"tint"}, wanted);
+        if (numericFieldMatches(drawable, new String[]{"color"}, wanted)
+                || numericFieldMatches(drawable, new String[]{"tint"}, wanted)) return true;
+        Integer observed = observedShortcutBlurColors.get(drawable);
+        return observed != null && observed.intValue() == wanted;
+    }
+
+    private void invalidateShortcutBlurColor(View button) {
+        if (button == null || !isShortcutButtonId(viewId(button))) return;
+        try {
+            String effectId = "start_button".equals(viewId(button))
+                    ? "start_button_effectview" : "end_button_effectview";
+            View host = findViewByIdName(button.getRootView(), effectId);
+            if (!(host instanceof ViewGroup)) return;
+            ViewGroup group = (ViewGroup) host;
+            if (group.getChildCount() == 0) return;
+            View target = group.getChildAt(0);
+            android.graphics.drawable.Drawable drawable = target.getBackground();
+            if (drawable != null) observedShortcutBlurColors.remove(drawable);
+            synchronized (effectChildBlurDrawables) {
+                android.graphics.drawable.Drawable tracked = effectChildBlurDrawables.get(target);
+                if (tracked != null) observedShortcutBlurColors.remove(tracked);
+            }
+        } catch (Throwable t) {
+            log("EFFECT_BLUR_TINT_CACHE_INVALIDATE_FAILED button=" + viewId(button)
+                    + " error=" + t.getClass().getSimpleName());
+        }
     }
 
     private boolean cornerRadiusMatches(android.graphics.drawable.Drawable drawable, float wanted) {
@@ -1917,6 +1947,10 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                                 log("SHORTCUT_DRAWABLE_FAILED method=" + n
                                         + " error=" + q.getThrowable());
                                 return;
+                            }
+                            if ("setColor".equals(n) && q.args != null && q.args.length > 0
+                                    && q.args[0] instanceof Integer) {
+                                observedShortcutBlurColors.put(d, (Integer) q.args[0]);
                             }
                             android.graphics.Rect bounds = d.getBounds();
                             boolean alphaZero = "setAlpha".equals(n) && d.getAlpha() == 0;
