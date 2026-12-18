@@ -761,7 +761,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                     throw new RuntimeException(t);
                 }
             }
-            }
             if (!cornerRadiusMatches(drawable, desiredCorner)) {
                 try {
                     Method corner = type.getDeclaredMethod("setCornerRadius", float.class);
@@ -771,7 +770,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                     throw new RuntimeException(t);
                 }
             }
-            }
             if (!blurColorMatches(drawable, FIXED_SHORTCUT_TINT)) {
                 try {
                     Method color = type.getDeclaredMethod("setColor", int.class);
@@ -780,7 +778,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 } catch (Throwable t) {
                     throw new RuntimeException(t);
                 }
-            }
             }
             // Preserve Samsung's animated drawable alpha and visibility.
 
