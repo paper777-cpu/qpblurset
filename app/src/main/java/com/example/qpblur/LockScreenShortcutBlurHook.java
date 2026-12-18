@@ -33,6 +33,9 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     // The small index-0 child inside each Samsung shortcut effect container.
     private final Map<View, android.graphics.drawable.Drawable> effectChildBlurDrawables =
             Collections.synchronizedMap(new WeakHashMap<View, android.graphics.drawable.Drawable>());
+    private final Set<android.graphics.drawable.Drawable> trackedShortcutBlurDrawables =
+            Collections.synchronizedSet(Collections.newSetFromMap(
+                    new IdentityHashMap<android.graphics.drawable.Drawable, Boolean>()));
     private final Set<View> effectChildLayoutListeners =
             Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
     // Emit a compact diagnostic only when the native blur surface state changes.
@@ -132,6 +135,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     private void hookKeyguardTargets(ClassLoader loader) {
         // Narrow lifecycle hooks are filtered to the two Samsung effect containers.
         hookShortcutVisibleLifecycle();
+        hookShortcutEffectViewAlpha();
         hookBottomAreaVisibilityTransitions(loader);
         try {
             Class<?> areaClass = XposedHelpers.findClass(SEC_AREA, loader);
@@ -284,6 +288,14 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                         if (!(q.thisObject instanceof View)) return;
                         View view = (View) q.thisObject;
                         if (!isShortcutButtonId(viewId(view))) return;
+                        String lowerName = name.toLowerCase(Locale.ROOT);
+                        if (lowerName.contains("circle") || lowerName.contains("color")) {
+                            log("SHORTCUT_CIRCLE_MUTATION method=" + name
+                                    + " id=" + viewId(view)
+                                    + " args=" + Arrays.toString(q.args)
+                                    + " circleState=" + affordanceStateSnapshot(view)
+                                    + " caller=" + mutationCallerStack());
+                        }
                         if ("resetBlurRectangleView".equals(name)) {
                             logEffectResetSnapshot(view,
                                     q.getThrowable() == null ? "AFTER_ORIGINAL" : "ORIGINAL_THROW",
@@ -566,7 +578,10 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                     + " radiusField=" + radiusField
                     + " drawable=" + (d == null ? "null" : d.getClass().getSimpleName()
                         + "@" + Integer.toHexString(System.identityHashCode(d)))
-                    + " alpha=" + (d == null ? -1 : d.getAlpha())
+                    + " drawableAlpha=" + (d == null ? -1 : d.getAlpha())
+                    + " hostAlpha=" + (host == null ? -1f : host.getAlpha())
+                    + " childViewAlpha=" + (target == null ? -1f : target.getAlpha())
+                    + " buttonAlpha=" + button.getAlpha()
                     + " drawableVisible=" + (d == null ? "n/a" : d.isVisible())
                     + " attached=" + (target != null && target.isAttachedToWindow())
                     + " shown=" + (target != null && target.isShown())
@@ -718,10 +733,12 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 synchronized (effectChildBlurDrawables) {
                     effectChildBlurDrawables.put(target, drawable);
                 }
+                trackedShortcutBlurDrawables.add(drawable);
                 log("EFFECT_BLUR_CREATED host=" + viewId(host)
                         + " childIndex=0 child=" + target.getClass().getName());
             }
 
+            trackedShortcutBlurDrawables.add(drawable);
             Class<?> type = drawable.getClass();
             boolean resetDiagnostic = source != null
                     && (source.contains("resetBlurRectangleView") || source.contains("updateBgBlur"));
@@ -1737,6 +1754,50 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
         return out.toString();
     }
 
+    private boolean isTrackedShortcutEffectView(View view) {
+        return view != null && isShortcutEffectId(viewId(view));
+    }
+
+    private void hookShortcutEffectViewAlpha() {
+        try {
+            Method setter = View.class.getDeclaredMethod("setAlpha", float.class);
+            setter.setAccessible(true);
+            XposedBridge.hookMethod(setter, new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam q) {
+                    View view = (View) q.thisObject;
+                    if (!isTrackedShortcutEffectView(view) || q.getThrowable() != null) return;
+                    log("SHORTCUT_EFFECT_VIEW_ALPHA id=" + viewId(view)
+                            + " alpha=" + view.getAlpha()
+                            + " visibility=" + view.getVisibility()
+                            + " shown=" + view.isShown()
+                            + " caller=" + mutationCallerStack());
+                }
+            });
+            log("Hooked View#setAlpha(float) for the two shortcut effectviews");
+        } catch (Throwable t) {
+            log("SHORTCUT_EFFECT_VIEW_ALPHA_HOOK_FAILED " + t);
+        }
+    }
+
+    private String mutationCallerStack() {
+        StackTraceElement[] frames = Thread.currentThread().getStackTrace();
+        StringBuilder out = new StringBuilder();
+        int added = 0;
+        for (StackTraceElement frame : frames) {
+            String cls = frame.getClassName();
+            if (cls.equals(Thread.class.getName())
+                    || cls.equals(LockScreenShortcutBlurHook.class.getName())
+                    || cls.startsWith("de.robv.android.xposed.")
+                    || cls.startsWith("android.os.")
+                    || cls.startsWith("dalvik.")) continue;
+            if (out.length() > 0) out.append(" <- ");
+            out.append(cls).append("#").append(frame.getMethodName())
+                    .append(":").append(frame.getLineNumber());
+            if (++added >= 8) break;
+        }
+        return out.toString();
+    }
+
     private void hookBackgroundBlurDrawableLifecycle() {
         try {
             Class<?> c = Class.forName(
@@ -1752,6 +1813,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                         @Override protected void afterHookedMethod(MethodHookParam q) {
                             android.graphics.drawable.Drawable d =
                                     (android.graphics.drawable.Drawable) q.thisObject;
+                            if (!trackedShortcutBlurDrawables.contains(d)) return;
                             if (q.getThrowable() != null) {
                                 log("SHORTCUT_DRAWABLE_FAILED method=" + n
                                         + " error=" + q.getThrowable());
@@ -1762,7 +1824,8 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                             boolean hidden = "setVisible".equals(n) && !d.isVisible();
                             boolean emptyBounds = "onBoundsChange".equals(n)
                                     && (bounds == null || bounds.isEmpty());
-                            if (alphaZero || hidden || emptyBounds) {
+                            if (alphaZero || hidden || emptyBounds
+                                    || "setAlpha".equals(n) || "setColor".equals(n)) {
                                 log("SHORTCUT_DRAWABLE_CALLER method=" + n
                                         + " drawableId=" + System.identityHashCode(d)
                                         + " args=" + Arrays.toString(q.args)
@@ -2104,6 +2167,8 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 || s.startsWith("BLUR_REGIONS_EX_")
                 || s.startsWith("SHORTCUT_DRAWABLE_MUTATION")
                 || s.startsWith("SHORTCUT_DRAWABLE_CALLER")
+                || s.startsWith("SHORTCUT_EFFECT_VIEW_ALPHA")
+                || s.startsWith("SHORTCUT_CIRCLE_MUTATION")
                 || s.startsWith("BLUR_AGGREGATOR_API")
                 || s.startsWith("BLUR_AGGREGATOR_STATE")
                 || s.startsWith("SHORTCUT_BACKGROUND_DRAWABLE_API")
