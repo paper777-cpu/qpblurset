@@ -7,8 +7,10 @@ import android.view.ViewGroup;
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
+import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -16,8 +18,8 @@ import java.util.WeakHashMap;
 /**
  * Static lockscreen shortcut surfaces for Samsung One UI.
  *
- * No compositor blur, BackgroundBlurDrawable, SurfaceControl, wallpaper
- * sampling, alpha forcing, visibility forcing, or diagnostic logging.
+ * No compositor effects, wallpaper sampling, alpha forcing, visibility
+ * forcing, or diagnostic logging.
  * Samsung retains ownership of shortcut layout, alpha, visibility and touch
  * animations. This hook only supplies a fixed translucent black oval.
  */
@@ -46,10 +48,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
         return START_EFFECT.equals(id) || END_EFFECT.equals(id);
     }
 
-    private boolean isShortcutButton(View view) {
-        String id = viewId(view);
-        return "start_button".equals(id) || "end_button".equals(id);
-    }
 
     private String viewId(View view) {
         if (view == null) return "";
@@ -138,18 +136,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     }
 
 
-    private View findView(View root, String wantedId) {
-        if (root == null) return null;
-        if (wantedId.equals(viewId(root))) return root;
-        if (root instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) root;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                View found = findView(group.getChildAt(i), wantedId);
-                if (found != null) return found;
-            }
-        }
-        return null;
-    }
 
     private void hookKeyguardAreaLifecycle(ClassLoader loader) {
         try {
