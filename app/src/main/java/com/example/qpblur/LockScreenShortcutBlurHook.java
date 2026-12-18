@@ -1477,11 +1477,63 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 }
                 if (!found) log("BOTTOM_VISIBILITY_METHOD_NOT_FOUND method=" + methodName);
             }
+            hookNamedParentVisibilityChanges();
             log("BOTTOM_VISIBILITY_HOOKS_INSTALLED controller=" + controllerName);
         } catch (Throwable t) {
             log("BOTTOM_VISIBILITY_CONTROLLER_NOT_FOUND error="
                     + t.getClass().getSimpleName() + ":" + t.getMessage());
         }
+    }
+
+    /**
+     * Trace only visibility changes on the small set of Keyguard shortcut
+     * containers that can suppress the native BackgroundBlurDrawable.
+     * This is diagnostic-only: it never changes a View or Drawable state.
+     */
+    private void hookNamedParentVisibilityChanges() {
+        try {
+            Method method = View.class.getDeclaredMethod("setVisibility", int.class);
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam q) {
+                    View view = (View) q.thisObject;
+                    String id = viewId(view);
+                    if (!isBottomVisibilityTarget(id)) return;
+                    int oldVisibility = view.getVisibility();
+                    int newVisibility = (Integer) q.args[0];
+                    if (oldVisibility == newVisibility) return;
+                    q.setObjectExtra("qpblur_old_visibility", oldVisibility);
+                    q.setObjectExtra("qpblur_visibility_target", id);
+                }
+
+                @Override protected void afterHookedMethod(MethodHookParam q) {
+                    Object oldValue = q.getObjectExtra("qpblur_old_visibility");
+                    Object targetValue = q.getObjectExtra("qpblur_visibility_target");
+                    if (!(oldValue instanceof Integer) || !(targetValue instanceof String)
+                            || q.getThrowable() != null) return;
+                    View view = (View) q.thisObject;
+                    log("BOTTOM_PARENT_VISIBILITY_CHANGED target=" + targetValue
+                            + " old=" + oldValue
+                            + " new=" + view.getVisibility()
+                            + " shown=" + view.isShown()
+                            + " attached=" + view.isAttachedToWindow()
+                            + " size=" + view.getWidth() + "x" + view.getHeight()
+                            + " parents=" + parentChain(view));
+                }
+            });
+            log("BOTTOM_PARENT_VISIBILITY_HOOK_INSTALLED");
+        } catch (Throwable t) {
+            log("BOTTOM_PARENT_VISIBILITY_HOOK_FAILED error="
+                    + t.getClass().getSimpleName() + ":" + t.getMessage());
+        }
+    }
+
+    private boolean isBottomVisibilityTarget(String id) {
+        return "keyguard_bottom_shortcut_area".equals(id)
+                || "left_shortcut_area".equals(id)
+                || "right_shortcut_area".equals(id)
+                || "notification_panel".equals(id)
+                || "start_button_effectview".equals(id)
+                || "end_button_effectview".equals(id);
     }
 
     private void logBottomShortcutVisibility(Object controller, String source) {
