@@ -582,7 +582,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                     + " drawableAlpha=" + (d == null ? -1 : d.getAlpha())
                     + " hostAlpha=" + (host == null ? -1f : host.getAlpha())
                     + " childViewAlpha=" + (target == null ? -1f : target.getAlpha())
-                    + " buttonAlpha=" + button.getAlpha()
                     + " drawableVisible=" + (d == null ? "n/a" : d.isVisible())
                     + " attached=" + (target != null && target.isAttachedToWindow())
                     + " shown=" + (target != null && target.isShown())
