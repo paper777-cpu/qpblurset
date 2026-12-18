@@ -1477,7 +1477,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 }
                 if (!found) log("BOTTOM_VISIBILITY_METHOD_NOT_FOUND method=" + methodName);
             }
-            log("Bottom-area visibility transition diagnostics installed");
+            log("BOTTOM_VISIBILITY_HOOKS_INSTALLED controller=" + controllerName);
         } catch (Throwable t) {
             log("BOTTOM_VISIBILITY_CONTROLLER_NOT_FOUND error="
                     + t.getClass().getSimpleName() + ":" + t.getMessage());
@@ -2054,7 +2054,8 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 || s.startsWith("SHORTCUT_DRAWABLE_CALLER")
                 || s.startsWith("BLUR_AGGREGATOR_API")
                 || s.startsWith("BLUR_AGGREGATOR_STATE")
-                || s.startsWith("SHORTCUT_BACKGROUND_DRAWABLE_API"))
+                || s.startsWith("SHORTCUT_BACKGROUND_DRAWABLE_API")
+                || s.startsWith("BOTTOM_VISIBILITY_"))
             XposedBridge.log("[" + TAG + "] " + s);
     }
 }
