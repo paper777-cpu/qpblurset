@@ -54,13 +54,8 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam p) {
         if (!"com.android.systemui".equals(p.packageName)) return;
 
-        // Experimental branch: observe native blur registration and dispatch.
-        // These hooks are diagnostic-only; they do not mutate blur state.
-        hookBlurAggregator();
-        hookBlurRegionDispatch();
+        // Keep only narrow Keyguard hooks; avoid global compositor/dispatch tracing.
         hookBackgroundBlurDrawableLifecycle();
-
-        // Keep Samsung lockscreen view hooks narrowly scoped.
         hookKeyguardTargets(p.classLoader);
     }
 
@@ -140,7 +135,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
         // Narrow lifecycle hooks are filtered to the two Samsung effect containers.
         hookShortcutVisibleLifecycle();
         hookShortcutEffectViewAlpha();
-        hookBottomAreaVisibilityTransitions(loader);
         try {
             Class<?> areaClass = XposedHelpers.findClass(SEC_AREA, loader);
             for (String methodName : new String[]{"onAttachedToWindow", "onFinishInflate", "onConfigurationChanged"}) {
@@ -287,31 +281,15 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                         if (!isShortcutButtonId(viewId(view))) return;
                         if ("resetBlurRectangleView".equals(name) || "updateBgBlur".equals(name))
                             invalidateShortcutBlurColor(view);
-                        if ("resetBlurRectangleView".equals(name))
-                            logEffectResetSnapshot(view, "BEFORE_ORIGINAL", name);
+
                     }
                     @Override protected void afterHookedMethod(MethodHookParam q) {
                         if (!(q.thisObject instanceof View)) return;
                         View view = (View) q.thisObject;
                         if (!isShortcutButtonId(viewId(view))) return;
-                        String lowerName = name.toLowerCase(Locale.ROOT);
-                        if (lowerName.contains("circle") || lowerName.contains("color")) {
-                            log("SHORTCUT_CIRCLE_MUTATION method=" + name
-                                    + " id=" + viewId(view)
-                                    + " args=" + Arrays.toString(q.args)
-                                    + " circleState=" + affordanceStateSnapshot(view)
-                                    + " caller=" + mutationCallerStack());
-                        }
-                        if ("resetBlurRectangleView".equals(name)) {
-                            logEffectResetSnapshot(view,
-                                    q.getThrowable() == null ? "AFTER_ORIGINAL" : "ORIGINAL_THROW",
-                                    name);
-                        }
                         if (q.getThrowable() != null) return;
                         suppressShortcutCirclePaint(view, "mutator:" + name);
                         syncEffectBlurForButton(view, "mutator:" + name);
-                        if ("resetBlurRectangleView".equals(name))
-                            logEffectResetSnapshot(view, "AFTER_MODULE_SYNC", name);
                     }
                 });
             } catch (Throwable t) {
@@ -773,10 +751,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
 
             trackedShortcutBlurDrawables.add(drawable);
             Class<?> type = drawable.getClass();
-            boolean resetDiagnostic = source != null
-                    && (source.contains("resetBlurRectangleView") || source.contains("updateBgBlur"));
-            if (resetDiagnostic) logEffectResetSnapshotForTarget(host, target, drawable,
-                    "BEFORE_SETTERS", source);
             final float desiredCorner = 75f;
             if (!blurRadiusMatches(drawable, EFFECT_CHILD_BLUR_RADIUS_PX)) {
                 try {
@@ -786,8 +760,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                     if (resetDiagnostic) logBlurSetterResult("setBlurRadius(80)", drawable, true,
                             "updated; void return ignored");
                 } catch (Throwable t) {
-                    if (resetDiagnostic) logBlurSetterResult("setBlurRadius(80)", drawable, false,
-                            t.getClass().getSimpleName());
                     throw new RuntimeException(t);
                 }
             } else if (resetDiagnostic) {
@@ -798,10 +770,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                     Method corner = type.getDeclaredMethod("setCornerRadius", float.class);
                     corner.setAccessible(true);
                     corner.invoke(drawable, desiredCorner);
-                    if (resetDiagnostic) logBlurSetterResult("setCornerRadius(75)", drawable, true, null);
                 } catch (Throwable t) {
-                    if (resetDiagnostic) logBlurSetterResult("setCornerRadius(75)", drawable, false,
-                            t.getClass().getSimpleName());
                     throw new RuntimeException(t);
                 }
             } else if (resetDiagnostic) {
@@ -812,19 +781,13 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                     Method color = type.getDeclaredMethod("setColor", int.class);
                     color.setAccessible(true);
                     color.invoke(drawable, FIXED_SHORTCUT_TINT);
-                    if (resetDiagnostic) logBlurSetterResult("setColor", drawable, true, null);
                 } catch (Throwable t) {
-                    if (resetDiagnostic) logBlurSetterResult("setColor", drawable, false,
-                            t.getClass().getSimpleName());
                     throw new RuntimeException(t);
                 }
             } else if (resetDiagnostic) {
                 logBlurSetterResult("setColor", drawable, true, "skipped-already-matching");
             }
             // Preserve Samsung's animated drawable alpha and visibility.
-            // resetBlurRectangleView / touch animators own these properties.
-            if (resetDiagnostic) logEffectResetSnapshotForTarget(host, target, drawable,
-                    "AFTER_SETTERS", source);
 
             if (target.getBackground() == null) {
                 target.setBackground(drawable);
@@ -1754,48 +1717,40 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
         synchronized (pendingEffectBlurResync) {
             if (!pendingEffectBlurResync.add(host)) return;
         }
-        log("SHORTCUT_POSTFRAME_RESYNC_SCHEDULED target=" + viewId(host)
-                + " event=" + event + " shown=" + host.isShown()
-                + " windowVisibility=" + host.getWindowVisibility());
 
         try {
-            // View.postOnAnimation() returns void; completion is observed in the callback.
+            // Wait two frames so Samsung's wallpaper/Keyguard transition can settle.
             host.postOnAnimation(() -> {
-                synchronized (pendingEffectBlurResync) {
-                    pendingEffectBlurResync.remove(host);
-                }
-                if (!host.isAttachedToWindow()
-                        || host.getWindowVisibility() != View.VISIBLE
-                        || host.getVisibility() != View.VISIBLE || !host.isShown()) {
-                    log("SHORTCUT_POSTFRAME_RESYNC_SKIPPED target=" + viewId(host)
-                            + " reason=host-not-active event=" + event);
+                if (!isShortcutHostActive(host)) {
+                    synchronized (pendingEffectBlurResync) {
+                        pendingEffectBlurResync.remove(host);
+                    }
                     return;
                 }
-                try {
-                    syncEffectChildBlur(host, "post-frame:" + event);
-                    if (host instanceof ViewGroup && ((ViewGroup) host).getChildCount() > 0) {
-                        View child = ((ViewGroup) host).getChildAt(0);
-                        android.graphics.drawable.Drawable bg =
-                                child == null ? null : child.getBackground();
-                        if (bg != null) {
-                            logEffectResetSnapshotForTarget(host, child, bg,
-                                    "AFTER_POSTFRAME_RESYNC", event);
-                        }
+                host.postOnAnimation(() -> {
+                    synchronized (pendingEffectBlurResync) {
+                        pendingEffectBlurResync.remove(host);
                     }
-                    log("SHORTCUT_POSTFRAME_RESYNC_DONE target=" + viewId(host)
-                            + " event=" + event);
-                } catch (Throwable t) {
-                    log("SHORTCUT_POSTFRAME_RESYNC_FAILED target=" + viewId(host)
-                            + " event=" + event + " error=" + t);
-                }
+                    if (!isShortcutHostActive(host)) return;
+                    try {
+                        syncEffectChildBlur(host, "post-transition:" + event);
+                    } catch (Throwable t) {
+                        log("SHORTCUT_POSTFRAME_RESYNC_FAILED " + t.getClass().getSimpleName());
+                    }
+                });
             });
         } catch (Throwable t) {
             synchronized (pendingEffectBlurResync) {
                 pendingEffectBlurResync.remove(host);
             }
-            log("SHORTCUT_POSTFRAME_RESYNC_POST_FAILED target=" + viewId(host)
-                    + " event=" + event + " error=" + t);
+            log("SHORTCUT_POSTFRAME_RESYNC_POST_FAILED " + t.getClass().getSimpleName());
         }
+    }
+
+    private boolean isShortcutHostActive(View host) {
+        return host != null && host.isAttachedToWindow()
+                && host.getWindowVisibility() == View.VISIBLE
+                && host.getVisibility() == View.VISIBLE && host.isShown();
     }
 
     private View findShortcutChild(View host) {
@@ -1931,59 +1886,24 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
         try {
             Class<?> c = Class.forName(
                     "com.android.internal.graphics.drawable.BackgroundBlurDrawable");
-            inspectClass(c, "SHORTCUT_BACKGROUND_DRAWABLE_API");
             for (Method m : c.getDeclaredMethods()) {
-                final String n = m.getName();
-                if (!("setVisible".equals(n) || "setAlpha".equals(n)
-                        || "setBlurRadius".equals(n) || "setColor".equals(n)
-                        || "onBoundsChange".equals(n))) continue;
+                if (!"setColor".equals(m.getName())
+                        || m.getParameterTypes().length != 1
+                        || m.getParameterTypes()[0] != int.class) continue;
                 try {
                     XposedBridge.hookMethod(m, new XC_MethodHook() {
                         @Override protected void afterHookedMethod(MethodHookParam q) {
+                            if (q.getThrowable() != null || q.args == null || q.args.length == 0
+                                    || !(q.args[0] instanceof Integer)) return;
                             android.graphics.drawable.Drawable d =
                                     (android.graphics.drawable.Drawable) q.thisObject;
-                            if (!trackedShortcutBlurDrawables.contains(d)) return;
-                            if (q.getThrowable() != null) {
-                                log("SHORTCUT_DRAWABLE_FAILED method=" + n
-                                        + " error=" + q.getThrowable());
-                                return;
-                            }
-                            if ("setColor".equals(n) && q.args != null && q.args.length > 0
-                                    && q.args[0] instanceof Integer) {
+                            if (trackedShortcutBlurDrawables.contains(d))
                                 observedShortcutBlurColors.put(d, (Integer) q.args[0]);
-                            }
-                            android.graphics.Rect bounds = d.getBounds();
-                            boolean alphaZero = "setAlpha".equals(n) && d.getAlpha() == 0;
-                            boolean hidden = "setVisible".equals(n) && !d.isVisible();
-                            boolean emptyBounds = "onBoundsChange".equals(n)
-                                    && (bounds == null || bounds.isEmpty());
-                            if (alphaZero || hidden || emptyBounds
-                                    || "setAlpha".equals(n) || "setColor".equals(n)) {
-                                log("SHORTCUT_DRAWABLE_CALLER method=" + n
-                                        + " drawableId=" + System.identityHashCode(d)
-                                        + " args=" + Arrays.toString(q.args)
-                                        + " bounds=" + bounds
-                                        + " alpha=" + d.getAlpha()
-                                        + " visible=" + d.isVisible()
-                                        + " caller=" + drawableCallerStack());
-                            }
-                            log("SHORTCUT_DRAWABLE_MUTATION method=" + n
-                                    + " drawableId=" + System.identityHashCode(d)
-                                    + " args=" + Arrays.toString(q.args)
-                                    + " bounds=" + bounds
-                                    + " alpha=" + d.getAlpha()
-                                    + " visible=" + d.isVisible()
-                                    + " state=" + d);
                         }
                     });
-                    log("Hooked BackgroundBlurDrawable#" + m.toGenericString());
-                } catch (Throwable t) {
-                    log("SHORTCUT_DRAWABLE_HOOK_FAILED method=" + n + " error=" + t);
-                }
+                } catch (Throwable ignored) { }
             }
-        } catch (Throwable t) {
-            log("SHORTCUT_DRAWABLE_CLASS_FAILED " + t);
-        }
+        } catch (Throwable ignored) { }
     }
 
     /*
@@ -2283,29 +2203,8 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
 
     private static void log(String s) {
         if (s == null) return;
-        // Keep failures plus a small set of state-transition diagnostics.
-        // Tree dumps and per-frame success messages remain suppressed.
-        if (s.contains("FAILED") || s.contains("ERROR") || s.contains("NOT_FOUND")
-                || s.startsWith("EFFECT_BLUR_STATE")
-                || s.startsWith("EFFECT_BLUR_CREATED")
-                || s.startsWith("EFFECT_BLUR_ATTACHED")
-                || s.startsWith("EFFECT_BLUR_REATTACH_SKIPPED")
-                || s.startsWith("EFFECT_BLUR_PRESERVE_BACKGROUND")
-                || s.startsWith("EFFECT_BLUR_RESET")
-                || s.startsWith("EFFECT_BLUR_SETTER")
-                || s.startsWith("EFFECT_BLUR_SURFACE")
-                || s.startsWith("KEYGUARD_AREA")
-                || s.startsWith("BLUR_AGGREGATOR_")
-                || s.startsWith("BLUR_DISPATCH_")
-                || s.startsWith("BLUR_REGIONS_EX_")
-                || s.startsWith("SHORTCUT_DRAWABLE_MUTATION")
-                || s.startsWith("SHORTCUT_DRAWABLE_CALLER")
-                || s.startsWith("SHORTCUT_EFFECT_VIEW_ALPHA")
-                || s.startsWith("SHORTCUT_CIRCLE_MUTATION")
-                || s.startsWith("BLUR_AGGREGATOR_API")
-                || s.startsWith("BLUR_AGGREGATOR_STATE")
-                || s.startsWith("SHORTCUT_BACKGROUND_DRAWABLE_API")
-                || s.startsWith("BOTTOM_VISIBILITY_"))
+        // Production-style logging: emit failures only, never per-frame state.
+        if (s.contains("FAILED") || s.contains("ERROR") || s.contains("NOT_FOUND"))
             XposedBridge.log("[" + TAG + "] " + s);
     }
 }
