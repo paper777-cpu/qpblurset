@@ -3,7 +3,7 @@ name: Build QPBlurSet APK
 
 on:
   push:
-    branches: [ main, ui-redesign-v2.6.8, release-v1.0.0-unified ]
+    branches: [ main, ui-redesign-v2.6.8, release-v1.0.0-unified, experiment/lockscreen-postframe-resync ]
     paths:
       - '**'
   workflow_dispatch:
