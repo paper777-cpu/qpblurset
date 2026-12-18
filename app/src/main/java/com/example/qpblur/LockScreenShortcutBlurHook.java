@@ -643,6 +643,10 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             int[] xy = new int[2];
             target.getLocationOnScreen(xy);
             Object parent = target.getParent();
+            String buttonId = "start_button_effectview".equals(viewId(host))
+                    ? "start_button" : "end_button";
+            View button = host == null ? null
+                    : findViewByIdName(host.getRootView(), buttonId);
             log("EFFECT_BLUR_SURFACE phase=" + phase + " source=" + source
                     + " host=" + viewId(host)
                     + " child@" + Integer.toHexString(System.identityHashCode(target))
@@ -650,6 +654,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                     + " pos=" + target.getLeft() + "," + target.getTop() + ","
                     + target.getRight() + "," + target.getBottom()
                     + " screen=" + xy[0] + "," + xy[1]
+                     + " buttonAlpha=" + (button == null ? -1f : button.getAlpha())
                     + " bounds=" + drawable.getBounds()
                     + " radiusField=" + readBlurRadiusField(drawable)
                     + " colorField=" + readBlurColorField(drawable)
