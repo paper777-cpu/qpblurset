@@ -48,7 +48,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
         return START_EFFECT.equals(id) || END_EFFECT.equals(id);
     }
 
-
     private String viewId(View view) {
         if (view == null) return "";
         try {
@@ -134,8 +133,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             });
         } catch (Throwable ignored) { }
     }
-
-
 
     private void hookKeyguardAreaLifecycle(ClassLoader loader) {
         try {
