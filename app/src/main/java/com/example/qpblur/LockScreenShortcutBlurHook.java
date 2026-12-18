@@ -574,7 +574,8 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
         for (Class<?> c = drawable.getClass(); c != null; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
                 String n = f.getName().toLowerCase(Locale.ROOT);
-                if (Modifier.isStatic(f.getModifiers()) || !n.contains("radius")
+                if (Modifier.isStatic(f.getModifiers()) || !n.contains("blur")
+                        || !n.contains("radius")
                         || !(f.getType() == int.class || f.getType() == float.class
                         || f.getType() == long.class || f.getType() == double.class)) continue;
                 try {
