@@ -132,6 +132,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     private void hookKeyguardTargets(ClassLoader loader) {
         // Narrow lifecycle hooks are filtered to the two Samsung effect containers.
         hookShortcutVisibleLifecycle();
+        hookBottomAreaVisibilityTransitions(loader);
         try {
             Class<?> areaClass = XposedHelpers.findClass(SEC_AREA, loader);
             for (String methodName : new String[]{"onAttachedToWindow", "onFinishInflate", "onConfigurationChanged"}) {
@@ -1439,6 +1440,110 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             } catch (Throwable t) {
                 log("SHORTCUT_VISIBLE_HOOK_FAILED method=" + methodName + " error=" + t);
             }
+        }
+    }
+
+    /*
+     * Trace Samsung's two bottom-area visibility update paths after they finish.
+     * Diagnostic only: never override SystemUI visibility decisions here.
+     */
+    private void hookBottomAreaVisibilityTransitions(ClassLoader loader) {
+        final String controllerName =
+                "com.android.systemui.shade.phone.NotificationPanelViewController";
+        try {
+            Class<?> controller = XposedHelpers.findClass(controllerName, loader);
+            for (String methodName : new String[]{
+                    "updateVisibility", "setKeyguardSecBottomAreaVisibility"}) {
+                boolean found = false;
+                for (Method method : controller.getDeclaredMethods()) {
+                    if (!methodName.equals(method.getName())) continue;
+                    found = true;
+                    try {
+                        XposedBridge.hookMethod(method, new XC_MethodHook() {
+                            @Override protected void afterHookedMethod(MethodHookParam q) {
+                                if (q.getThrowable() != null) {
+                                    log("BOTTOM_VISIBILITY_TRANSITION_ERROR method="
+                                            + methodName + " error=" + q.getThrowable());
+                                    return;
+                                }
+                                logBottomShortcutVisibility(q.thisObject, methodName);
+                            }
+                        });
+                    } catch (Throwable t) {
+                        log("BOTTOM_VISIBILITY_HOOK_FAILED method=" + methodName
+                                + " signature=" + signatureSafe(method)
+                                + " error=" + t.getClass().getSimpleName());
+                    }
+                }
+                if (!found) log("BOTTOM_VISIBILITY_METHOD_NOT_FOUND method=" + methodName);
+            }
+            log("Bottom-area visibility transition diagnostics installed");
+        } catch (Throwable t) {
+            log("BOTTOM_VISIBILITY_CONTROLLER_NOT_FOUND error="
+                    + t.getClass().getSimpleName() + ":" + t.getMessage());
+        }
+    }
+
+    private void logBottomShortcutVisibility(Object controller, String source) {
+        try {
+            View root = null;
+            // Prefer the controller's shade/keyguard root view, then fall back to
+            // the known KeyguardSecBottomAreaView fields.
+            for (Class<?> c = controller.getClass(); c != null && root == null;
+                    c = c.getSuperclass()) {
+                for (Field field : c.getDeclaredFields()) {
+                    if (!View.class.isAssignableFrom(field.getType())) continue;
+                    String name = field.getName().toLowerCase(Locale.ROOT);
+                    if (!(name.contains("root") || name.contains("keyguard")
+                            || name.contains("panel") || name.contains("shade"))) continue;
+                    try {
+                        field.setAccessible(true);
+                        Object value = field.get(controller);
+                        if (value instanceof View) {
+                            View candidate = (View) value;
+                            if (findViewByIdName(candidate, "start_button_effectview") != null
+                                    || findViewByIdName(candidate, "end_button_effectview") != null)
+                                root = candidate;
+                        }
+                    } catch (Throwable ignored) { }
+                }
+            }
+            if (root == null) {
+                log("BOTTOM_VISIBILITY_SNAPSHOT source=" + source
+                        + " root=not-found controller=" + controller.getClass().getName());
+                return;
+            }
+            for (String id : new String[]{
+                    "start_button_effectview", "end_button_effectview"}) {
+                View host = findViewByIdName(root, id);
+                if (host == null) {
+                    log("BOTTOM_VISIBILITY_SNAPSHOT source=" + source
+                            + " target=" + id + " host=not-found");
+                    continue;
+                }
+                View child = host instanceof ViewGroup
+                        && ((ViewGroup) host).getChildCount() > 0
+                        ? ((ViewGroup) host).getChildAt(0) : null;
+                android.graphics.drawable.Drawable bg =
+                        child == null ? null : child.getBackground();
+                log("BOTTOM_VISIBILITY_SNAPSHOT source=" + source
+                        + " target=" + id
+                        + " hostVisibility=" + host.getVisibility()
+                        + " hostShown=" + host.isShown()
+                        + " hostSize=" + host.getWidth() + "x" + host.getHeight()
+                        + " childVisibility=" + (child == null ? -1 : child.getVisibility())
+                        + " childSize=" + (child == null ? "none"
+                            : child.getWidth() + "x" + child.getHeight())
+                        + " drawable=" + (bg == null ? "null"
+                            : bg.getClass().getSimpleName() + "@"
+                                + Integer.toHexString(System.identityHashCode(bg)))
+                        + " drawableVisible=" + (bg != null && bg.isVisible())
+                        + " bounds=" + (bg == null ? "null" : bg.getBounds())
+                        + " parents=" + parentChain(host));
+            }
+        } catch (Throwable t) {
+            log("BOTTOM_VISIBILITY_SNAPSHOT_FAILED source=" + source
+                    + " error=" + t.getClass().getSimpleName() + ":" + t.getMessage());
         }
     }
 
