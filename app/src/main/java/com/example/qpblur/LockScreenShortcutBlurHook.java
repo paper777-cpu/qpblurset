@@ -1562,6 +1562,24 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
      * Trace whether Android actually draws the background blur drawable and
      * whether its internal compositor rect is populated during drawing.
      */
+    private String drawableCallerStack() {
+        StackTraceElement[] frames = Thread.currentThread().getStackTrace();
+        StringBuilder out = new StringBuilder();
+        int added = 0;
+        for (int i = 0; i < frames.length && added < 18; i++) {
+            StackTraceElement frame = frames[i];
+            String cls = frame.getClassName();
+            if (cls.equals(Thread.class.getName())
+                    || cls.equals(LockScreenShortcutBlurHook.class.getName())
+                    || cls.startsWith("de.robv.android.xposed.")) continue;
+            if (out.length() > 0) out.append(" <- ");
+            out.append(cls).append("#").append(frame.getMethodName())
+                    .append(":").append(frame.getLineNumber());
+            added++;
+        }
+        return out.toString();
+    }
+
     private void hookBackgroundBlurDrawableLifecycle() {
         try {
             Class<?> c = Class.forName(
@@ -1570,7 +1588,8 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             for (Method m : c.getDeclaredMethods()) {
                 final String n = m.getName();
                 if (!("setVisible".equals(n) || "setAlpha".equals(n)
-                        || "setBlurRadius".equals(n) || "setColor".equals(n))) continue;
+                        || "setBlurRadius".equals(n) || "setColor".equals(n)
+                        || "onBoundsChange".equals(n))) continue;
                 try {
                     XposedBridge.hookMethod(m, new XC_MethodHook() {
                         @Override protected void afterHookedMethod(MethodHookParam q) {
@@ -1581,10 +1600,24 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                                         + " error=" + q.getThrowable());
                                 return;
                             }
+                            android.graphics.Rect bounds = d.getBounds();
+                            boolean alphaZero = "setAlpha".equals(n) && d.getAlpha() == 0;
+                            boolean hidden = "setVisible".equals(n) && !d.isVisible();
+                            boolean emptyBounds = "onBoundsChange".equals(n)
+                                    && (bounds == null || bounds.isEmpty());
+                            if (alphaZero || hidden || emptyBounds) {
+                                log("SHORTCUT_DRAWABLE_CALLER method=" + n
+                                        + " drawableId=" + System.identityHashCode(d)
+                                        + " args=" + Arrays.toString(q.args)
+                                        + " bounds=" + bounds
+                                        + " alpha=" + d.getAlpha()
+                                        + " visible=" + d.isVisible()
+                                        + " caller=" + drawableCallerStack());
+                            }
                             log("SHORTCUT_DRAWABLE_MUTATION method=" + n
                                     + " drawableId=" + System.identityHashCode(d)
                                     + " args=" + Arrays.toString(q.args)
-                                    + " bounds=" + d.getBounds()
+                                    + " bounds=" + bounds
                                     + " alpha=" + d.getAlpha()
                                     + " visible=" + d.isVisible()
                                     + " state=" + d);
@@ -1913,6 +1946,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 || s.startsWith("BLUR_DISPATCH_")
                 || s.startsWith("BLUR_REGIONS_EX_")
                 || s.startsWith("SHORTCUT_DRAWABLE_MUTATION")
+                || s.startsWith("SHORTCUT_DRAWABLE_CALLER")
                 || s.startsWith("BLUR_AGGREGATOR_API")
                 || s.startsWith("BLUR_AGGREGATOR_STATE")
                 || s.startsWith("SHORTCUT_BACKGROUND_DRAWABLE_API"))
