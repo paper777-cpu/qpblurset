@@ -576,6 +576,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                     + " screen=" + (target == null ? "n/a" : xy[0] + "," + xy[1])
                     + " bounds=" + (d == null ? "null" : d.getBounds())
                     + " radiusField=" + radiusField
+                    + " colorField=" + readBlurColorField(d)
                     + " drawable=" + (d == null ? "null" : d.getClass().getSimpleName()
                         + "@" + Integer.toHexString(System.identityHashCode(d)))
                     + " drawableAlpha=" + (d == null ? -1 : d.getAlpha())
@@ -615,6 +616,28 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
         return "unavailable";
     }
 
+    private String readBlurColorField(android.graphics.drawable.Drawable drawable) {
+        if (drawable == null) return "no-drawable";
+        for (Class<?> c = drawable.getClass(); c != null; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                String n = f.getName().toLowerCase(Locale.ROOT);
+                if (Modifier.isStatic(f.getModifiers())
+                        || !(n.contains("color") || n.contains("tint"))
+                        || !(f.getType() == int.class || f.getType() == long.class)) continue;
+                try {
+                    f.setAccessible(true);
+                    Object value = f.get(drawable);
+                    if (value instanceof Integer)
+                        return f.getName() + "=0x" + Integer.toHexString((Integer) value);
+                    return f.getName() + "=" + String.valueOf(value);
+                } catch (Throwable ignored) {
+                    return f.getName() + "=inaccessible";
+                }
+            }
+        }
+        return "unavailable";
+    }
+
     private void logEffectResetSnapshotForTarget(View host, View target,
             android.graphics.drawable.Drawable drawable, String phase, String source) {
         try {
@@ -630,6 +653,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                     + " screen=" + xy[0] + "," + xy[1]
                     + " bounds=" + drawable.getBounds()
                     + " radiusField=" + readBlurRadiusField(drawable)
+                    + " colorField=" + readBlurColorField(drawable)
                     + " alpha=" + drawable.getAlpha()
                     + " drawableVisible=" + drawable.isVisible()
                     + " attached=" + target.isAttachedToWindow()
