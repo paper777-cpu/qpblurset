@@ -1,6 +1,5 @@
 package com.example.qpblur;
 
-import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.view.ViewGroup;
@@ -8,10 +7,8 @@ import android.view.ViewGroup;
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
-import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -28,8 +25,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     private static final String SYSTEM_UI = "com.android.systemui";
     private static final String SEC_AREA =
             "com.android.systemui.statusbar.phone.KeyguardSecBottomAreaView";
-    private static final String AFFORDANCE =
-            "com.android.systemui.statusbar.KeyguardSecAffordanceView";
     private static final String START_EFFECT = "start_button_effectview";
     private static final String END_EFFECT = "end_button_effectview";
     private static final int STATIC_BLACK = 0x66000000;
@@ -43,7 +38,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
 
         hookEffectViewAttach();
         hookEffectBackgroundReplacement();
-        hookShortcutWallpaperReset(p.classLoader);
         hookKeyguardAreaLifecycle(p.classLoader);
     }
 
@@ -143,28 +137,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
         } catch (Throwable ignored) { }
     }
 
-    private void hookShortcutWallpaperReset(ClassLoader loader) {
-        try {
-            Class<?> affordance = XposedHelpers.findClass(AFFORDANCE, loader);
-            for (Method method : affordance.getDeclaredMethods()) {
-                String name = method.getName();
-                if (!"resetBlurRectangleView".equals(name)
-                        && !"updateBgBlur".equals(name)) continue;
-                XposedBridge.hookMethod(method, new XC_MethodHook() {
-                    @Override protected void afterHookedMethod(MethodHookParam q) {
-                        if (!(q.thisObject instanceof View)) return;
-                        View button = (View) q.thisObject;
-                        if (!isShortcutButton(button)) return;
-                        View root = button.getRootView();
-                        String wanted = "start_button".equals(viewId(button))
-                                ? START_EFFECT : END_EFFECT;
-                        View effect = findView(root, wanted);
-                        if (effect != null) applyToEffectView(effect);
-                    }
-                });
-            }
-        } catch (Throwable ignored) { }
-    }
 
     private View findView(View root, String wantedId) {
         if (root == null) return null;
