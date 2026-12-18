@@ -724,7 +724,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             } catch (Throwable t) {
                 if (resetDiagnostic) logBlurSetterResult("setBlurRadius(80)", drawable, false,
                         t.getClass().getSimpleName());
-                throw t;
+                throw new RuntimeException(t);
             }
             try {
                 Method corner = type.getDeclaredMethod("setCornerRadius", float.class);
@@ -734,7 +734,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             } catch (Throwable t) {
                 if (resetDiagnostic) logBlurSetterResult("setCornerRadius", drawable, false,
                         t.getClass().getSimpleName());
-                throw t;
+                throw new RuntimeException(t);
             }
             try {
                 Method color = type.getDeclaredMethod("setColor", int.class);
@@ -744,7 +744,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             } catch (Throwable t) {
                 if (resetDiagnostic) logBlurSetterResult("setColor", drawable, false,
                         t.getClass().getSimpleName());
-                throw t;
+                throw new RuntimeException(t);
             }
             drawable.setAlpha(255);
             drawable.setVisible(true, true);
@@ -1852,6 +1852,9 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 || s.startsWith("EFFECT_BLUR_ATTACHED")
                 || s.startsWith("EFFECT_BLUR_REATTACH_SKIPPED")
                 || s.startsWith("EFFECT_BLUR_PRESERVE_BACKGROUND")
+                || s.startsWith("EFFECT_BLUR_RESET")
+                || s.startsWith("EFFECT_BLUR_SETTER")
+                || s.startsWith("EFFECT_BLUR_SURFACE")
                 || s.startsWith("KEYGUARD_AREA"))
             XposedBridge.log("[" + TAG + "] " + s);
     }
