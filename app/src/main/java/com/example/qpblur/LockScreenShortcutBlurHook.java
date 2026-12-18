@@ -690,8 +690,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     private void syncEffectChildBlur(View host, String source) {
         if (host == null || !isShortcutEffectId(viewId(host))
                 || !(host instanceof ViewGroup)) return;
-        if (!host.isAttachedToWindow() || host.getVisibility() != View.VISIBLE
-                || !host.isShown()) return;
+        if (!host.isAttachedToWindow() || host.getVisibility() != View.VISIBLE) return;
         ViewGroup group = (ViewGroup) host;
         if (group.getChildCount() == 0) {
             log("EFFECT_BLUR_NO_CHILD host=" + viewId(host) + " source=" + source);
@@ -772,36 +771,49 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                     && (source.contains("resetBlurRectangleView") || source.contains("updateBgBlur"));
             if (resetDiagnostic) logEffectResetSnapshotForTarget(host, target, drawable,
                     "BEFORE_SETTERS", source);
-            try {
-                Method radius = type.getDeclaredMethod("setBlurRadius", int.class);
-                radius.setAccessible(true);
-                radius.invoke(drawable, EFFECT_CHILD_BLUR_RADIUS_PX);
-                if (resetDiagnostic) logBlurSetterResult("setBlurRadius(80)", drawable, true,
-                        "invoke-completed; return-value-not-used");
-            } catch (Throwable t) {
-                if (resetDiagnostic) logBlurSetterResult("setBlurRadius(80)", drawable, false,
-                        t.getClass().getSimpleName());
-                throw new RuntimeException(t);
+            final float desiredCorner = 75f;
+            if (!blurRadiusMatches(drawable, EFFECT_CHILD_BLUR_RADIUS_PX)) {
+                try {
+                    Method radius = type.getDeclaredMethod("setBlurRadius", int.class);
+                    radius.setAccessible(true);
+                    radius.invoke(drawable, EFFECT_CHILD_BLUR_RADIUS_PX);
+                    if (resetDiagnostic) logBlurSetterResult("setBlurRadius(80)", drawable, true,
+                            "updated; void return ignored");
+                } catch (Throwable t) {
+                    if (resetDiagnostic) logBlurSetterResult("setBlurRadius(80)", drawable, false,
+                            t.getClass().getSimpleName());
+                    throw new RuntimeException(t);
+                }
+            } else if (resetDiagnostic) {
+                logBlurSetterResult("setBlurRadius(80)", drawable, true, "skipped-already-matching");
             }
-            try {
-                Method corner = type.getDeclaredMethod("setCornerRadius", float.class);
-                corner.setAccessible(true);
-                corner.invoke(drawable, Math.min(target.getWidth(), target.getHeight()) / 2f);
-                if (resetDiagnostic) logBlurSetterResult("setCornerRadius", drawable, true, null);
-            } catch (Throwable t) {
-                if (resetDiagnostic) logBlurSetterResult("setCornerRadius", drawable, false,
-                        t.getClass().getSimpleName());
-                throw new RuntimeException(t);
+            if (!cornerRadiusMatches(drawable, desiredCorner)) {
+                try {
+                    Method corner = type.getDeclaredMethod("setCornerRadius", float.class);
+                    corner.setAccessible(true);
+                    corner.invoke(drawable, desiredCorner);
+                    if (resetDiagnostic) logBlurSetterResult("setCornerRadius(75)", drawable, true, null);
+                } catch (Throwable t) {
+                    if (resetDiagnostic) logBlurSetterResult("setCornerRadius(75)", drawable, false,
+                            t.getClass().getSimpleName());
+                    throw new RuntimeException(t);
+                }
+            } else if (resetDiagnostic) {
+                logBlurSetterResult("setCornerRadius(75)", drawable, true, "skipped-already-matching");
             }
-            try {
-                Method color = type.getDeclaredMethod("setColor", int.class);
-                color.setAccessible(true);
-                color.invoke(drawable, FIXED_SHORTCUT_TINT);
-                if (resetDiagnostic) logBlurSetterResult("setColor", drawable, true, null);
-            } catch (Throwable t) {
-                if (resetDiagnostic) logBlurSetterResult("setColor", drawable, false,
-                        t.getClass().getSimpleName());
-                throw new RuntimeException(t);
+            if (!blurColorMatches(drawable, FIXED_SHORTCUT_TINT)) {
+                try {
+                    Method color = type.getDeclaredMethod("setColor", int.class);
+                    color.setAccessible(true);
+                    color.invoke(drawable, FIXED_SHORTCUT_TINT);
+                    if (resetDiagnostic) logBlurSetterResult("setColor", drawable, true, null);
+                } catch (Throwable t) {
+                    if (resetDiagnostic) logBlurSetterResult("setColor", drawable, false,
+                            t.getClass().getSimpleName());
+                    throw new RuntimeException(t);
+                }
+            } else if (resetDiagnostic) {
+                logBlurSetterResult("setColor", drawable, true, "skipped-already-matching");
             }
             // Preserve Samsung's animated drawable alpha and visibility.
             // resetBlurRectangleView / touch animators own these properties.
@@ -824,6 +836,65 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             log("EFFECT_BLUR_FAILED host=" + viewId(host)
                     + " source=" + source + " error=" + t);
         }
+    }
+
+    // Inspect the drawable's current native configuration before calling setters.
+    // If a field cannot be inspected, the setter is used as a safe fallback.
+    private boolean blurRadiusMatches(android.graphics.drawable.Drawable drawable, int wanted) {
+        return numericFieldMatches(drawable, new String[]{"blur", "radius"}, wanted);
+    }
+
+    private boolean blurColorMatches(android.graphics.drawable.Drawable drawable, int wanted) {
+        return numericFieldMatches(drawable, new String[]{"color"}, wanted)
+                || numericFieldMatches(drawable, new String[]{"tint"}, wanted);
+    }
+
+    private boolean cornerRadiusMatches(android.graphics.drawable.Drawable drawable, float wanted) {
+        if (drawable == null) return false;
+        for (Class<?> c = drawable.getClass(); c != null; c = c.getSuperclass()) {
+            for (Field field : c.getDeclaredFields()) {
+                String n = field.getName().toLowerCase(Locale.ROOT);
+                if (Modifier.isStatic(field.getModifiers())
+                        || !(n.contains("corner") || n.contains("round"))) continue;
+                try {
+                    field.setAccessible(true);
+                    Object value = field.get(drawable);
+                    if (value instanceof Number
+                            && Math.abs(((Number) value).floatValue() - wanted) < 0.01f) return true;
+                    if (value instanceof float[]) {
+                        float[] values = (float[]) value;
+                        if (values.length >= 4) {
+                            boolean match = true;
+                            for (int i = 0; i < 4; i++)
+                                match &= Math.abs(values[i] - wanted) < 0.01f;
+                            if (match) return true;
+                        }
+                    }
+                } catch (Throwable ignored) { }
+            }
+        }
+        return false;
+    }
+
+    private boolean numericFieldMatches(android.graphics.drawable.Drawable drawable,
+            String[] tokens, long wanted) {
+        if (drawable == null) return false;
+        for (Class<?> c = drawable.getClass(); c != null; c = c.getSuperclass()) {
+            for (Field field : c.getDeclaredFields()) {
+                String n = field.getName().toLowerCase(Locale.ROOT);
+                boolean matches = true;
+                for (String token : tokens) matches &= n.contains(token);
+                if (!matches || Modifier.isStatic(field.getModifiers())
+                        || !(field.getType() == int.class || field.getType() == long.class
+                        || field.getType() == float.class || field.getType() == double.class)) continue;
+                try {
+                    field.setAccessible(true);
+                    Object value = field.get(drawable);
+                    if (value instanceof Number && ((Number) value).longValue() == wanted) return true;
+                } catch (Throwable ignored) { }
+            }
+        }
+        return false;
     }
 
     private void inspectBlurClasses(ClassLoader loader) {
