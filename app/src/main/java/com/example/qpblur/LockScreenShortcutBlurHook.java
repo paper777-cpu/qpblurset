@@ -1449,7 +1449,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
      */
     private void hookBottomAreaVisibilityTransitions(ClassLoader loader) {
         final String controllerName =
-                "com.android.systemui.shade.phone.NotificationPanelViewController";
+                "com.android.systemui.shade.NotificationPanelViewController";
         try {
             Class<?> controller = XposedHelpers.findClass(controllerName, loader);
             for (String methodName : new String[]{
