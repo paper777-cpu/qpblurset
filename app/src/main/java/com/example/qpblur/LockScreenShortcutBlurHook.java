@@ -38,6 +38,9 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     // Emit a compact diagnostic only when the native blur surface state changes.
     private final Map<View, String> lastEffectSurfaceState =
             Collections.synchronizedMap(new WeakHashMap<View, String>());
+    // Prevent duplicate one-frame recovery callbacks during a visibility transition.
+    private final Set<View> pendingEffectBlurResync =
+            Collections.newSetFromMap(new WeakHashMap<View, Boolean>());
     private volatile Field shortcutCirclePaintField;
 
     @Override
@@ -122,6 +125,8 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
      * draw, ViewRootImpl, SurfaceControl, or blur-setter hooks are installed.
      */
     private void hookKeyguardTargets(ClassLoader loader) {
+        // Narrow lifecycle hooks are filtered to the two Samsung effect containers.
+        hookShortcutVisibleLifecycle();
         try {
             Class<?> areaClass = XposedHelpers.findClass(SEC_AREA, loader);
             for (String methodName : new String[]{"onAttachedToWindow", "onFinishInflate", "onConfigurationChanged"}) {
@@ -1398,9 +1403,9 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     }
 
     /*
-     * Re-apply SemBlurInfo when Samsung makes either shortcut effect host visible.
-     * The draw hook can run after this transition, but a previous one-shot marker
-     * must not prevent the blur from being restored for the newly visible session.
+     * Observe only the two Samsung shortcut effect containers. When a host
+     * becomes attached and visible, wait one animation frame before restoring
+     * its existing native BackgroundBlurDrawable state.
      */
     private void hookShortcutVisibleLifecycle() {
         for (String methodName : new String[]{"onVisibilityChanged", "onWindowVisibilityChanged",
@@ -1418,24 +1423,65 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                     @Override protected void afterHookedMethod(MethodHookParam q) {
                         if (!(q.thisObject instanceof View)) return;
                         View host = (View) q.thisObject;
-                        String id = viewId(host);
-                        if (!isShortcutEffectId(id) || !host.isAttachedToWindow()
-                                || host.getWindowVisibility() != View.VISIBLE
-                                || host.getVisibility() != View.VISIBLE || !host.isShown()) return;
-                        View child = findShortcutChild(host);
-                        if (child == null) {
-                            log("SHORTCUT_VISIBLE_NO_CHILD target=" + id);
-                            return;
-                        }
-                        synchronized (blurApplied) { blurApplied.remove(host); }
-                        log("SHORTCUT_VISIBLE_REAPPLY target=" + id + " event=" + methodName);
-                        applyShortcutBlur(child);
+                        if (!isShortcutEffectId(viewId(host))) return;
+                        scheduleEffectBlurResync(host, methodName);
                     }
                 });
                 log("Hooked shortcut visibility lifecycle " + methodName);
             } catch (Throwable t) {
                 log("SHORTCUT_VISIBLE_HOOK_FAILED method=" + methodName + " error=" + t);
             }
+        }
+    }
+
+    private void scheduleEffectBlurResync(View host, String event) {
+        if (host == null || !isShortcutEffectId(viewId(host))
+                || !host.isAttachedToWindow()
+                || host.getWindowVisibility() != View.VISIBLE
+                || host.getVisibility() != View.VISIBLE || !host.isShown()) return;
+
+        synchronized (pendingEffectBlurResync) {
+            if (!pendingEffectBlurResync.add(host)) return;
+        }
+        log("SHORTCUT_POSTFRAME_RESYNC_SCHEDULED target=" + viewId(host)
+                + " event=" + event + " shown=" + host.isShown()
+                + " windowVisibility=" + host.getWindowVisibility());
+
+        boolean posted = host.postOnAnimation(() -> {
+            synchronized (pendingEffectBlurResync) {
+                pendingEffectBlurResync.remove(host);
+            }
+            if (!host.isAttachedToWindow()
+                    || host.getWindowVisibility() != View.VISIBLE
+                    || host.getVisibility() != View.VISIBLE || !host.isShown()) {
+                log("SHORTCUT_POSTFRAME_RESYNC_SKIPPED target=" + viewId(host)
+                        + " reason=host-not-active event=" + event);
+                return;
+            }
+            try {
+                syncEffectChildBlur(host, "post-frame:" + event);
+                if (host instanceof ViewGroup && ((ViewGroup) host).getChildCount() > 0) {
+                    View child = ((ViewGroup) host).getChildAt(0);
+                    android.graphics.drawable.Drawable bg =
+                            child == null ? null : child.getBackground();
+                    if (bg != null) {
+                        logEffectResetSnapshotForTarget(host, child, bg,
+                                "AFTER_POSTFRAME_RESYNC", event);
+                    }
+                }
+                log("SHORTCUT_POSTFRAME_RESYNC_DONE target=" + viewId(host)
+                        + " event=" + event);
+            } catch (Throwable t) {
+                log("SHORTCUT_POSTFRAME_RESYNC_FAILED target=" + viewId(host)
+                        + " event=" + event + " error=" + t);
+            }
+        });
+        if (!posted) {
+            synchronized (pendingEffectBlurResync) {
+                pendingEffectBlurResync.remove(host);
+            }
+            log("SHORTCUT_POSTFRAME_RESYNC_POST_FAILED target=" + viewId(host)
+                    + " event=" + event);
         }
     }
 
