@@ -262,12 +262,27 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             try {
                 method.setAccessible(true);
                 XposedBridge.hookMethod(method, new XC_MethodHook() {
+                    @Override protected void beforeHookedMethod(MethodHookParam q) {
+                        if (!"resetBlurRectangleView".equals(name)
+                                || !(q.thisObject instanceof View)) return;
+                        View view = (View) q.thisObject;
+                        if (isShortcutButtonId(viewId(view)))
+                            logEffectResetSnapshot(view, "BEFORE_ORIGINAL", name);
+                    }
                     @Override protected void afterHookedMethod(MethodHookParam q) {
-                        if (!(q.thisObject instanceof View) || q.getThrowable() != null) return;
+                        if (!(q.thisObject instanceof View)) return;
                         View view = (View) q.thisObject;
                         if (!isShortcutButtonId(viewId(view))) return;
+                        if ("resetBlurRectangleView".equals(name)) {
+                            logEffectResetSnapshot(view,
+                                    q.getThrowable() == null ? "AFTER_ORIGINAL" : "ORIGINAL_THROW",
+                                    name);
+                        }
+                        if (q.getThrowable() != null) return;
                         suppressShortcutCirclePaint(view, "mutator:" + name);
                         syncEffectBlurForButton(view, "mutator:" + name);
+                        if ("resetBlurRectangleView".equals(name))
+                            logEffectResetSnapshot(view, "AFTER_MODULE_SYNC", name);
                     }
                 });
             } catch (Throwable t) {
@@ -506,6 +521,113 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     }
 
     /*
+     * Low-volume reset diagnostics. These snapshots are intentionally limited
+     * to resetBlurRectangleView so ordinary shortcut state changes stay quiet.
+     */
+    private void logEffectResetSnapshot(View button, String phase, String method) {
+        try {
+            String effectId = "start_button".equals(viewId(button))
+                    ? "start_button_effectview" : "end_button_effectview";
+            View root = button.getRootView();
+            View host = findViewByIdName(root, effectId);
+            View target = host instanceof ViewGroup && ((ViewGroup) host).getChildCount() > 0
+                    ? ((ViewGroup) host).getChildAt(0) : null;
+            android.graphics.drawable.Drawable d = target == null ? null : target.getBackground();
+            int[] xy = new int[2];
+            if (target != null) target.getLocationOnScreen(xy);
+            String parent = target == null || target.getParent() == null ? "null"
+                    : target.getParent().getClass().getSimpleName() + "@"
+                    + Integer.toHexString(System.identityHashCode(target.getParent()));
+            String windowToken = target != null && target.getWindowToken() != null
+                    ? "present" : "null";
+            String radiusField = readBlurRadiusField(d);
+            log("EFFECT_BLUR_RESET phase=" + phase + " method=" + method
+                    + " host=" + effectId
+                    + " child@" + (target == null ? "null" :
+                        Integer.toHexString(System.identityHashCode(target)))
+                    + " size=" + (target == null ? "0x0" :
+                        target.getWidth() + "x" + target.getHeight())
+                    + " pos=" + (target == null ? "n/a" :
+                        target.getLeft() + "," + target.getTop() + ","
+                        + target.getRight() + "," + target.getBottom())
+                    + " screen=" + (target == null ? "n/a" : xy[0] + "," + xy[1])
+                    + " bounds=" + (d == null ? "null" : d.getBounds())
+                    + " radiusField=" + radiusField
+                    + " drawable=" + (d == null ? "null" : d.getClass().getSimpleName()
+                        + "@" + Integer.toHexString(System.identityHashCode(d)))
+                    + " alpha=" + (d == null ? -1 : d.getAlpha())
+                    + " drawableVisible=" + (d == null ? "n/a" : d.isVisible())
+                    + " attached=" + (target != null && target.isAttachedToWindow())
+                    + " shown=" + (target != null && target.isShown())
+                    + " visibility=" + (target == null ? -1 : target.getVisibility())
+                    + " windowVisibility=" + (target == null ? -1 : target.getWindowVisibility())
+                    + " windowFocus=" + (target != null && target.hasWindowFocus())
+                    + " windowToken=" + windowToken + " parent=" + parent);
+        } catch (Throwable t) {
+            log("EFFECT_BLUR_RESET_SNAPSHOT_FAILED phase=" + phase
+                    + " method=" + method + " error=" + t.getClass().getSimpleName());
+        }
+    }
+
+    private String readBlurRadiusField(android.graphics.drawable.Drawable drawable) {
+        if (drawable == null) return "no-drawable";
+        for (Class<?> c = drawable.getClass(); c != null; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                String n = f.getName().toLowerCase(Locale.ROOT);
+                if (Modifier.isStatic(f.getModifiers()) || !n.contains("radius")
+                        || !(f.getType() == int.class || f.getType() == float.class
+                        || f.getType() == long.class || f.getType() == double.class)) continue;
+                try {
+                    f.setAccessible(true);
+                    return f.getName() + "=" + String.valueOf(f.get(drawable));
+                } catch (Throwable ignored) {
+                    return f.getName() + "=inaccessible";
+                }
+            }
+        }
+        return "unavailable";
+    }
+
+    private void logEffectResetSnapshotForTarget(View host, View target,
+            android.graphics.drawable.Drawable drawable, String phase, String source) {
+        try {
+            int[] xy = new int[2];
+            target.getLocationOnScreen(xy);
+            Object parent = target.getParent();
+            log("EFFECT_BLUR_SURFACE phase=" + phase + " source=" + source
+                    + " host=" + viewId(host)
+                    + " child@" + Integer.toHexString(System.identityHashCode(target))
+                    + " size=" + target.getWidth() + "x" + target.getHeight()
+                    + " pos=" + target.getLeft() + "," + target.getTop() + ","
+                    + target.getRight() + "," + target.getBottom()
+                    + " screen=" + xy[0] + "," + xy[1]
+                    + " bounds=" + drawable.getBounds()
+                    + " radiusField=" + readBlurRadiusField(drawable)
+                    + " alpha=" + drawable.getAlpha()
+                    + " drawableVisible=" + drawable.isVisible()
+                    + " attached=" + target.isAttachedToWindow()
+                    + " shown=" + target.isShown()
+                    + " visibility=" + target.getVisibility()
+                    + " windowVisibility=" + target.getWindowVisibility()
+                    + " windowFocus=" + target.hasWindowFocus()
+                    + " windowToken=" + (target.getWindowToken() == null ? "null" : "present")
+                    + " parent=" + (parent == null ? "null" :
+                        parent.getClass().getSimpleName() + "@"
+                        + Integer.toHexString(System.identityHashCode(parent))));
+        } catch (Throwable t) {
+            log("EFFECT_BLUR_SURFACE_FAILED phase=" + phase
+                    + " error=" + t.getClass().getSimpleName());
+        }
+    }
+
+    private void logBlurSetterResult(String setter, android.graphics.drawable.Drawable drawable,
+            boolean success, String detail) {
+        log("EFFECT_BLUR_SETTER setter=" + setter + " result=" + (success ? "OK" : "FAILED")
+                + " radiusField=" + readBlurRadiusField(drawable)
+                + (detail == null ? "" : " detail=" + detail));
+    }
+
+    /*
      * Attach native compositor blur only to child index 0 of Samsung's
      * existing *_effectview. This leaves KeyguardSecAffordanceView's icon
      * rendering untouched. Existing non-null backgrounds are preserved.
@@ -589,17 +711,45 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             }
 
             Class<?> type = drawable.getClass();
-            Method radius = type.getDeclaredMethod("setBlurRadius", int.class);
-            radius.setAccessible(true);
-            radius.invoke(drawable, EFFECT_CHILD_BLUR_RADIUS_PX);
-            Method corner = type.getDeclaredMethod("setCornerRadius", float.class);
-            corner.setAccessible(true);
-            corner.invoke(drawable, Math.min(target.getWidth(), target.getHeight()) / 2f);
-            Method color = type.getDeclaredMethod("setColor", int.class);
-            color.setAccessible(true);
-            color.invoke(drawable, FIXED_SHORTCUT_TINT);
+            boolean resetDiagnostic = source != null
+                    && (source.contains("resetBlurRectangleView") || source.contains("updateBgBlur"));
+            if (resetDiagnostic) logEffectResetSnapshotForTarget(host, target, drawable,
+                    "BEFORE_SETTERS", source);
+            try {
+                Method radius = type.getDeclaredMethod("setBlurRadius", int.class);
+                radius.setAccessible(true);
+                radius.invoke(drawable, EFFECT_CHILD_BLUR_RADIUS_PX);
+                if (resetDiagnostic) logBlurSetterResult("setBlurRadius(80)", drawable, true,
+                        "invoke-completed; return-value-not-used");
+            } catch (Throwable t) {
+                if (resetDiagnostic) logBlurSetterResult("setBlurRadius(80)", drawable, false,
+                        t.getClass().getSimpleName());
+                throw t;
+            }
+            try {
+                Method corner = type.getDeclaredMethod("setCornerRadius", float.class);
+                corner.setAccessible(true);
+                corner.invoke(drawable, Math.min(target.getWidth(), target.getHeight()) / 2f);
+                if (resetDiagnostic) logBlurSetterResult("setCornerRadius", drawable, true, null);
+            } catch (Throwable t) {
+                if (resetDiagnostic) logBlurSetterResult("setCornerRadius", drawable, false,
+                        t.getClass().getSimpleName());
+                throw t;
+            }
+            try {
+                Method color = type.getDeclaredMethod("setColor", int.class);
+                color.setAccessible(true);
+                color.invoke(drawable, FIXED_SHORTCUT_TINT);
+                if (resetDiagnostic) logBlurSetterResult("setColor", drawable, true, null);
+            } catch (Throwable t) {
+                if (resetDiagnostic) logBlurSetterResult("setColor", drawable, false,
+                        t.getClass().getSimpleName());
+                throw t;
+            }
             drawable.setAlpha(255);
             drawable.setVisible(true, true);
+            if (resetDiagnostic) logEffectResetSnapshotForTarget(host, target, drawable,
+                    "AFTER_SETTERS", source);
 
             if (target.getBackground() == null) {
                 target.setBackground(drawable);
