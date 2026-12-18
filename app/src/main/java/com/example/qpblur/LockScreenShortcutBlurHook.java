@@ -47,8 +47,13 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam p) {
         if (!"com.android.systemui".equals(p.packageName)) return;
 
-        // Hook only Samsung's lockscreen bottom area and affordance views.
-        // No global View hooks, SurfaceControl hooks, or Quick Settings hooks.
+        // Experimental branch: observe native blur registration and dispatch.
+        // These hooks are diagnostic-only; they do not mutate blur state.
+        hookBlurAggregator();
+        hookBlurRegionDispatch();
+        hookBackgroundBlurDrawableLifecycle();
+
+        // Keep Samsung lockscreen view hooks narrowly scoped.
         hookKeyguardTargets(p.classLoader);
     }
 
@@ -1038,9 +1043,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 if (!("onBlurDrawableUpdated".equals(n)
                         || "registerPreDrawListener".equals(n)
                         || "getBlurRegionsCopyForRT".equals(n)
-                        || "hasRegions".equals(n)
-                        || "hasUpdates".equals(n)
-                        || "getBlurRegionsForFrameLocked".equals(n)
                         || "handleDispatchBlurTransactionLocked".equals(n))) continue;
                 try {
                     XposedBridge.hookMethod(m, new XC_MethodHook() {
@@ -1051,11 +1053,13 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                                     && q.args != null && q.args.length > 1) {
                                 regionDetails = describeBlurRegionArray(q.args[1]);
                             }
-                            log("BLUR_AGGREGATOR_BEFORE method=" + m.getName()
-                                    + " receiverId=" + System.identityHashCode(q.thisObject)
-                                    + " args=" + Arrays.toString(q.args)
-                                    + " state=" + blurAggregatorSnapshot(q.thisObject, drawable)
-                                    + regionDetails);
+                            if (!"getBlurRegionsCopyForRT".equals(m.getName())) {
+                                log("BLUR_AGGREGATOR_BEFORE method=" + m.getName()
+                                        + " receiverId=" + System.identityHashCode(q.thisObject)
+                                        + " args=" + Arrays.toString(q.args)
+                                        + " state=" + blurAggregatorSnapshot(q.thisObject, drawable)
+                                        + regionDetails);
+                            }
                         }
                         @Override protected void afterHookedMethod(MethodHookParam q) {
                             Object drawable = q.args != null && q.args.length > 0 ? q.args[0] : null;
@@ -1079,7 +1083,11 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                             }
                             if (q.getThrowable() != null)
                                 extra += " throwable=" + q.getThrowable();
-                            log("BLUR_AGGREGATOR_AFTER method=" + m.getName() + extra);
+                            if (!"getBlurRegionsCopyForRT".equals(m.getName())
+                                    || q.getThrowable() != null
+                                    || (result instanceof Object[] && ((Object[]) result).length != 0)) {
+                                log("BLUR_AGGREGATOR_AFTER method=" + m.getName() + extra);
+                            }
                             if ("onBlurDrawableUpdated".equals(m.getName())
                                     || "registerPreDrawListener".equals(m.getName())) {
                                 dumpObjectFields(q.thisObject, "BLUR_AGGREGATOR_STATE");
@@ -1561,29 +1569,25 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             inspectClass(c, "SHORTCUT_BACKGROUND_DRAWABLE_API");
             for (Method m : c.getDeclaredMethods()) {
                 final String n = m.getName();
-                if (!("draw".equals(n) || "onBoundsChange".equals(n)
-                        || "setVisible".equals(n) || "setAlpha".equals(n)
-                        || "setBlurRadius".equals(n))) continue;
+                if (!("setVisible".equals(n) || "setAlpha".equals(n)
+                        || "setBlurRadius".equals(n) || "setColor".equals(n))) continue;
                 try {
                     XposedBridge.hookMethod(m, new XC_MethodHook() {
-                        @Override protected void beforeHookedMethod(MethodHookParam q) {
-                            if (!"draw".equals(n) && !"onBoundsChange".equals(n)) return;
-                            android.graphics.drawable.Drawable d =
-                                    (android.graphics.drawable.Drawable) q.thisObject;
-                            log("SHORTCUT_DRAWABLE_BEFORE method=" + n
-                                    + " bounds=" + d.getBounds()
-                                    + " args=" + Arrays.toString(q.args));
-                        }
                         @Override protected void afterHookedMethod(MethodHookParam q) {
                             android.graphics.drawable.Drawable d =
                                     (android.graphics.drawable.Drawable) q.thisObject;
-                            if ("draw".equals(n) || "onBoundsChange".equals(n)) {
-                                log("SHORTCUT_DRAWABLE_AFTER method=" + n
-                                        + " bounds=" + d.getBounds() + " state=" + d);
-                            }
-                            if (q.getThrowable() != null)
+                            if (q.getThrowable() != null) {
                                 log("SHORTCUT_DRAWABLE_FAILED method=" + n
                                         + " error=" + q.getThrowable());
+                                return;
+                            }
+                            log("SHORTCUT_DRAWABLE_MUTATION method=" + n
+                                    + " drawableId=" + System.identityHashCode(d)
+                                    + " args=" + Arrays.toString(q.args)
+                                    + " bounds=" + d.getBounds()
+                                    + " alpha=" + d.getAlpha()
+                                    + " visible=" + d.isVisible()
+                                    + " state=" + d);
                         }
                     });
                     log("Hooked BackgroundBlurDrawable#" + m.toGenericString());
@@ -1904,7 +1908,14 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 || s.startsWith("EFFECT_BLUR_RESET")
                 || s.startsWith("EFFECT_BLUR_SETTER")
                 || s.startsWith("EFFECT_BLUR_SURFACE")
-                || s.startsWith("KEYGUARD_AREA"))
+                || s.startsWith("KEYGUARD_AREA")
+                || s.startsWith("BLUR_AGGREGATOR_")
+                || s.startsWith("BLUR_DISPATCH_")
+                || s.startsWith("BLUR_REGIONS_EX_")
+                || s.startsWith("SHORTCUT_DRAWABLE_MUTATION")
+                || s.startsWith("BLUR_AGGREGATOR_API")
+                || s.startsWith("BLUR_AGGREGATOR_STATE")
+                || s.startsWith("SHORTCUT_BACKGROUND_DRAWABLE_API"))
             XposedBridge.log("[" + TAG + "] " + s);
     }
 }
