@@ -803,8 +803,8 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                         t.getClass().getSimpleName());
                 throw new RuntimeException(t);
             }
-            drawable.setAlpha(255);
-            drawable.setVisible(true, true);
+            // Preserve Samsung's animated drawable alpha and visibility.
+            // resetBlurRectangleView / touch animators own these properties.
             if (resetDiagnostic) logEffectResetSnapshotForTarget(host, target, drawable,
                     "AFTER_SETTERS", source);
 
