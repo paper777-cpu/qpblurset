@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity() {
         val preferences = getSharedPreferences("settings", MODE_PRIVATE)
         val initialValue = preferences.getInt("blur_percent", 70).coerceIn(0, 250)
         val initialShortcutOpacity = preferences.getInt("shortcut_opacity_percent", 60).coerceIn(0, 100)
+        val initialShortcutColor = preferences.getInt("shortcut_color", 0).coerceIn(0, 2)
+        val initialShortcutEffect = preferences.getInt("shortcut_effect", 1).coerceIn(0, 2)
 
         setContent {
             val darkMode = isSystemInDarkTheme()
@@ -102,6 +104,8 @@ class MainActivity : ComponentActivity() {
                 }
                 var blurValue by remember { mutableIntStateOf(initialValue) }
                 var shortcutOpacity by remember { mutableIntStateOf(initialShortcutOpacity) }
+                var shortcutColor by remember { mutableIntStateOf(initialShortcutColor) }
+                var shortcutEffect by remember { mutableIntStateOf(initialShortcutEffect) }
                 var showRestartDialog by remember { mutableStateOf(false) }
 
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -115,12 +119,11 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Header(onRestart = { showRestartDialog = true })
                         QuickPanelPreview(value = blurValue)
-                        ShortcutOpacityCard(
-                            value = shortcutOpacity,
-                            onValueChange = { newValue ->
-                                shortcutOpacity = newValue
-                                preferences.edit().putInt("shortcut_opacity_percent", newValue).apply()
-                            }
+                        ShortcutStyleCard(
+                            color = shortcutColor, effect = shortcutEffect, opacity = shortcutOpacity,
+                            onColorChange = { shortcutColor = it; preferences.edit().putInt("shortcut_color", it).apply() },
+                            onEffectChange = { shortcutEffect = it; preferences.edit().putInt("shortcut_effect", it).apply() },
+                            onOpacityChange = { shortcutOpacity = it; preferences.edit().putInt("shortcut_opacity_percent", it).apply() }
                         )
                         BlurIntensityCard(
                             value = blurValue,
@@ -156,6 +159,8 @@ class MainActivity : ComponentActivity() {
                                 preferences.edit()
                                     .putInt("blur_percent", blurValue)
                                     .putInt("shortcut_opacity_percent", shortcutOpacity)
+                                    .putInt("shortcut_color", shortcutColor)
+                                    .putInt("shortcut_effect", shortcutEffect)
                                     .commit()
                                 restartSystemUi()
                             }) {
@@ -433,72 +438,43 @@ private fun PresetButton(
 
 
 @Composable
-private fun ShortcutOpacityCard(value: Int, onValueChange: (Int) -> Unit) {
-    SoftCard {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = "Lockscreen Shortcut Opacity",
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-                color = Accent.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            ) {
-                Text(
-                    text = "$value%",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 25.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 23.dp, vertical = 5.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Slider(
-                value = value.toFloat(),
-                onValueChange = { onValueChange(it.roundToInt().coerceIn(0, 100)) },
-                valueRange = 0f..100f,
-                steps = 99,
-                modifier = Modifier.fillMaxWidth(),
-                colors = SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.primary,
-                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                    inactiveTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
-                )
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("0% · Transparent", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                Text("100% · Solid", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 58.dp, height = 58.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = value / 100f))
-                )
-            }
-            Text(
-                text = "Black shortcut background · Restart SystemUI to apply",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 11.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
+private fun ShortcutStyleCard(color: Int, effect: Int, opacity: Int, onColorChange: (Int) -> Unit, onEffectChange: (Int) -> Unit, onOpacityChange: (Int) -> Unit) {
+    val swatches = listOf(Color.Black, Color.White, Color(0xFF808080))
+    val names = listOf("Black", "White", "Gray")
+    val effects = listOf("Solid", "Translucent", "Blur")
+    SoftCard { Column(Modifier.fillMaxWidth()) {
+        Text("Lockscreen Shortcut Style", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(12.dp))
+        Text("Background color", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            names.forEachIndexed { i, name -> Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (color == i) MaterialTheme.colorScheme.primary.copy(alpha = .18f) else MaterialTheme.colorScheme.surfaceVariant).clickable { onColorChange(i) }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.size(13.dp).clip(RoundedCornerShape(50)).background(swatches[i]))
+                    Text(name, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
+                }
+            } }
         }
-    }
+        Spacer(Modifier.height(14.dp))
+        Text("Background effect", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            effects.forEachIndexed { i, name -> Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (effect == i) MaterialTheme.colorScheme.primary.copy(alpha = .18f) else MaterialTheme.colorScheme.surfaceVariant).clickable { onEffectChange(i) }.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                Text(name, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = if (effect == i) FontWeight.Bold else FontWeight.Normal)
+            } }
+        }
+        if (effect == 2) Text("Attempts Samsung native background blur; translucent tint is used if unavailable.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Opacity", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Text(if (effect == 0) "100% · Solid" else "$opacity%", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+        }
+        Slider(value = opacity.toFloat(), onValueChange = { onOpacityChange(it.roundToInt().coerceIn(0,100)) }, valueRange = 0f..100f, steps = 99, enabled = effect != 0, modifier = Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("0% · Transparent", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            Text("100% · Opaque", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Box(Modifier.size(58.dp).clip(RoundedCornerShape(50)).background(swatches[color].copy(alpha = if (effect == 0) 1f else opacity / 100f))) }
+        Text("${names[color]} · ${effects[effect]} · Restart SystemUI to apply", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+    } }
 }
 
 @Composable
