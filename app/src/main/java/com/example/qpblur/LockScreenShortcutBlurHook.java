@@ -1,6 +1,10 @@
 package com.example.qpblur;
 
+import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.app.Application;
 import android.view.View;
 import android.view.ViewGroup;
 
@@ -31,7 +35,9 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             "com.android.systemui.statusbar.KeyguardSecAffordanceView";
     private static final String START_EFFECT = "start_button_effectview";
     private static final String END_EFFECT = "end_button_effectview";
-    private static final int STATIC_BLACK = 0x99000000;
+    private static final Uri SETTINGS_URI = Uri.parse("content://com.example.qpblur.settings/blur");
+    private static volatile int shortcutOpacity = 60;
+    private static volatile boolean opacityLoaded = false;
 
     private final Map<View, GradientDrawable> staticBackgrounds =
             Collections.synchronizedMap(new WeakHashMap<View, GradientDrawable>());
@@ -62,13 +68,34 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
         return START_EFFECT.equals(id) || END_EFFECT.equals(id);
     }
 
+    private int getShortcutBackgroundColor() {
+        if (!opacityLoaded) {
+            try {
+                Class<?> activityThread = XposedHelpers.findClass("android.app.ActivityThread", null);
+                Application app = (Application) XposedHelpers.callStaticMethod(
+                        activityThread, "currentApplication");
+                if (app != null) {
+                    Bundle result = app.getContentResolver().call(
+                            SETTINGS_URI, "getShortcutOpacity", null, null);
+                    if (result != null && result.containsKey("shortcut_opacity_percent")) {
+                        shortcutOpacity = Math.max(0, Math.min(100,
+                                result.getInt("shortcut_opacity_percent", 60)));
+                        opacityLoaded = true;
+                    }
+                }
+            } catch (Throwable ignored) { }
+        }
+        int alpha = Math.round(shortcutOpacity * 255f / 100f);
+        return Color.argb(alpha, 0, 0, 0);
+    }
+
     private GradientDrawable getStaticBackground(View target) {
         synchronized (staticBackgrounds) {
             GradientDrawable drawable = staticBackgrounds.get(target);
             if (drawable == null) {
                 drawable = new GradientDrawable();
                 drawable.setShape(GradientDrawable.OVAL);
-                drawable.setColor(STATIC_BLACK);
+                drawable.setColor(getShortcutBackgroundColor());
                 staticBackgrounds.put(target, drawable);
             }
             return drawable;
@@ -98,6 +125,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
         if (target == null || target.getWidth() <= 0 || target.getHeight() <= 0) return;
 
         GradientDrawable wanted = getStaticBackground(target);
+        wanted.setColor(getShortcutBackgroundColor());
         if (target.getBackground() != wanted) {
             target.setBackground(wanted);
             target.invalidate();
