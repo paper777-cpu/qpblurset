@@ -78,7 +78,11 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 GradientDrawable drawable = entry.getValue();
                 if (target == null || drawable == null) continue;
                 drawable.setColor(next);
-                target.invalidate();
+                if (target.getBackground() != drawable) {
+                    target.setBackground(drawable);
+                } else {
+                    target.invalidate();
+                }
             }
         }
     }
@@ -89,12 +93,9 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             XC_MethodHook tintHook = new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam q) {
                     if (!(q.thisObject instanceof View) || q.args == null) return;
-                    // DarkIconDispatcher callback: (tint area, dark intensity, icon tint).
-                    for (int i = q.args.length - 1; i >= 0; i--) {
-                        if (q.args[i] instanceof Integer) {
-                            updateFillFromStatusBarTint((Integer) q.args[i]);
-                            return;
-                        }
+                    // Callback: (tint area, dark intensity, resolved icon tint).
+                    if (q.args.length >= 3 && q.args[2] instanceof Integer) {
+                        updateFillFromStatusBarTint((Integer) q.args[2]);
                     }
                 }
             };
