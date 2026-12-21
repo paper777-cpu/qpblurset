@@ -228,3 +228,5 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
         } catch (Throwable ignored) { }
     }
 }
+
+// Build 1.1.1 adaptive status-bar tint integration.
