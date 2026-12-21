@@ -13,7 +13,7 @@ public class BlurSettingsProvider extends ContentProvider {
 
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
-        if (!"getBlurPercent".equals(method)) return super.call(method, arg, extras);
+        if (!"getBlurPercent".equals(method) && !"getShortcutOpacity".equals(method)) return super.call(method, arg, extras);
 
         int uid = Binder.getCallingUid();
         String[] packages = getContext().getPackageManager().getPackagesForUid(uid);
@@ -27,13 +27,18 @@ public class BlurSettingsProvider extends ContentProvider {
             }
         }
         if (!systemUiCaller) {
-            throw new SecurityException("Only SystemUI may read blur settings");
+            throw new SecurityException("Only SystemUI may read QPBlurSet settings");
         }
 
         SharedPreferences prefs = getContext().getSharedPreferences("settings", 0);
-        int value = Math.max(0, Math.min(250, prefs.getInt("blur_percent", 0)));
         Bundle result = new Bundle();
-        result.putInt("blur_percent", value);
+        if ("getBlurPercent".equals(method)) {
+            int value = Math.max(0, Math.min(250, prefs.getInt("blur_percent", 0)));
+            result.putInt("blur_percent", value);
+        } else {
+            int value = Math.max(0, Math.min(100, prefs.getInt("shortcut_opacity_percent", 60)));
+            result.putInt("shortcut_opacity_percent", value);
+        }
         return result;
     }
 
