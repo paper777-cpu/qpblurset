@@ -24,6 +24,7 @@ public class QpBlurHook implements IXposedHookLoadPackage {
 
     private static volatile boolean settingLoaded;
     private static volatile int blurValue;
+    private static volatile boolean blurEnabled = true;
     private static volatile Field radiusField;
 
     @Override
@@ -76,7 +77,7 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
                             Field field = radiusField;
-                            if (!settingLoaded || field == null) return;
+                            if (!settingLoaded || !blurEnabled || field == null) return;
                             try {
                                 float fraction = ((Number) param.args[0]).floatValue();
                                 field.setFloat(param.thisObject, fraction * blurValue);
@@ -122,6 +123,7 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                         SETTINGS_URI, "getBlurPercent", null, null);
                 if (result == null || !result.containsKey("blur_percent")) return;
 
+                blurEnabled = result.getBoolean("blur_enabled", true);
                 blurValue = Math.max(0, Math.min(250,
                         result.getInt("blur_percent", 0)));
                 settingLoaded = true;
