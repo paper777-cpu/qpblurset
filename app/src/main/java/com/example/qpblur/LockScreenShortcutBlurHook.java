@@ -37,6 +37,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     private static final String START_EFFECT = "start_button_effectview";
     private static final String END_EFFECT = "end_button_effectview";
     private static final Uri SETTINGS_URI = Uri.parse("content://com.example.qpblur.settings/blur");
+    private static volatile boolean shortcutEnabled = true;
     private static volatile int shortcutOpacity = 60;
     private static volatile boolean opacityLoaded = false;
     private static volatile int shortcutColor = 0, shortcutEffect = 1;
@@ -79,6 +80,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             if (app != null) {
                 Bundle data = app.getContentResolver().call(SETTINGS_URI, "getShortcutStyle", null, null);
                 if (data != null) {
+                    shortcutEnabled = data.getBoolean("shortcut_enabled", true);
                     shortcutOpacity = Math.max(0, Math.min(100, data.getInt("shortcut_opacity_percent", 60)));
                     shortcutColor = Math.max(0, Math.min(2, data.getInt("shortcut_color", 0)));
                     shortcutEffect = Math.max(0, Math.min(2, data.getInt("shortcut_effect", 1)));
@@ -107,7 +109,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             } catch (Throwable ignored) { }
         }
         int alpha = shortcutEffect == 0 ? 255 : Math.round(shortcutOpacity * 255f / 100f);
-        int base = shortcutColor == 1 ? Color.WHITE : (shortcutColor == 2 ? Color.GRAY : Color.BLACK);
+        int base = shortcutColor == 1 ? Color.WHITE : (shortcutColor == 2 ? Color.GRAY : 0xFF000000);
         return Color.argb(alpha, Color.red(base), Color.green(base), Color.blue(base));
     }
 
@@ -213,6 +215,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     }
 
     private void applyToEffectView(View effectView) {
+        if (!shortcutEnabled) return;
         try {
             if (!isEffectView(effectView) || !(effectView instanceof ViewGroup)) return;
             ViewGroup group = (ViewGroup) effectView;
@@ -243,7 +246,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
 
     // One traversal at keyguard inflation/attachment; each effect view is visited once.
     private void applyWithin(View view) {
-        if (view == null) return;
+        if (view == null || !shortcutEnabled) return;
 
         String id = viewId(view);
         if (START_EFFECT.equals(id) || END_EFFECT.equals(id)) {
@@ -283,7 +286,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
 
                 XposedBridge.hookMethod(method, new XC_MethodHook() {
                     @Override protected void afterHookedMethod(MethodHookParam q) {
-                        if (!(q.thisObject instanceof View)) return;
+                        if (!shortcutEnabled || !(q.thisObject instanceof View)) return;
                         View button = (View) q.thisObject;
                         String buttonId = viewId(button);
                         if (!"start_button".equals(buttonId)
