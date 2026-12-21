@@ -2,6 +2,7 @@ package com.example.qpblur;
 
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.app.Application;
@@ -38,6 +39,8 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     private static final Uri SETTINGS_URI = Uri.parse("content://com.example.qpblur.settings/blur");
     private static volatile int shortcutOpacity = 60;
     private static volatile boolean opacityLoaded = false;
+    private static volatile int shortcutColor = 0, shortcutEffect = 1;
+    private static volatile boolean styleLoaded = false;
 
     private final Map<View, GradientDrawable> staticBackgrounds =
             Collections.synchronizedMap(new WeakHashMap<View, GradientDrawable>());
@@ -68,7 +71,25 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
         return START_EFFECT.equals(id) || END_EFFECT.equals(id);
     }
 
+    private void loadShortcutStyle() {
+        if (styleLoaded) return;
+        try {
+            Class<?> at = XposedHelpers.findClass("android.app.ActivityThread", null);
+            Application app = (Application) XposedHelpers.callStaticMethod(at, "currentApplication");
+            if (app != null) {
+                Bundle data = app.getContentResolver().call(SETTINGS_URI, "getShortcutStyle", null, null);
+                if (data != null) {
+                    shortcutOpacity = Math.max(0, Math.min(100, data.getInt("shortcut_opacity_percent", 60)));
+                    shortcutColor = Math.max(0, Math.min(2, data.getInt("shortcut_color", 0)));
+                    shortcutEffect = Math.max(0, Math.min(2, data.getInt("shortcut_effect", 1)));
+                    opacityLoaded = true; styleLoaded = true;
+                }
+            }
+        } catch (Throwable ignored) { }
+    }
+
     private int getShortcutBackgroundColor() {
+        loadShortcutStyle();
         if (!opacityLoaded) {
             try {
                 Class<?> activityThread = XposedHelpers.findClass("android.app.ActivityThread", null);
@@ -85,8 +106,9 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 }
             } catch (Throwable ignored) { }
         }
-        int alpha = Math.round(shortcutOpacity * 255f / 100f);
-        return Color.argb(alpha, 0, 0, 0);
+        int alpha = shortcutEffect == 0 ? 255 : Math.round(shortcutOpacity * 255f / 100f);
+        int base = shortcutColor == 1 ? Color.WHITE : (shortcutColor == 2 ? Color.GRAY : Color.BLACK);
+        return Color.argb(alpha, Color.red(base), Color.green(base), Color.blue(base));
     }
 
     private GradientDrawable getStaticBackground(View target) {
@@ -100,6 +122,26 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             }
             return drawable;
         }
+    }
+
+
+    private Drawable createNativeBlurDrawable(View target) {
+        try {
+            Class<?> type = Class.forName("android.graphics.drawable.BackgroundBlurDrawable");
+            Object instance = null;
+            for (java.lang.reflect.Constructor<?> ctor : type.getDeclaredConstructors()) {
+                if (ctor.getParameterTypes().length == 0) { ctor.setAccessible(true); instance = ctor.newInstance(); break; }
+            }
+            if (!(instance instanceof Drawable)) return null;
+            invokeBlurMethod(type, instance, "setBlurRadius", new Class[]{int.class}, new Object[]{72});
+            invokeBlurMethod(type, instance, "setCornerRadius", new Class[]{float.class}, new Object[]{target.getWidth() / 2f});
+            invokeBlurMethod(type, instance, "setColor", new Class[]{int.class}, new Object[]{getShortcutBackgroundColor()});
+            invokeBlurMethod(type, instance, "setVisible", new Class[]{boolean.class, boolean.class}, new Object[]{true, false});
+            return (Drawable) instance;
+        } catch (Throwable ignored) { return null; }
+    }
+    private void invokeBlurMethod(Class<?> type, Object instance, String name, Class<?>[] types, Object[] args) {
+        try { type.getMethod(name, types).invoke(instance, args); } catch (Throwable ignored) { }
     }
 
     private void cacheEffectView(String id, View view) {
@@ -124,12 +166,14 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
         View target = group.getChildAt(0);
         if (target == null || target.getWidth() <= 0 || target.getHeight() <= 0) return;
 
-        GradientDrawable wanted = getStaticBackground(target);
-        wanted.setColor(getShortcutBackgroundColor());
-        if (target.getBackground() != wanted) {
-            target.setBackground(wanted);
-            target.invalidate();
+        Drawable wanted = getStaticBackground(target);
+        if (shortcutEffect == 2) {
+            Drawable blur = createNativeBlurDrawable(target);
+            if (blur != null) wanted = blur;
         }
+        if (target.getBackground() != wanted) target.setBackground(wanted);
+        if (wanted instanceof GradientDrawable) ((GradientDrawable) wanted).setColor(getShortcutBackgroundColor());
+        target.invalidate();
     }
 
     // One traversal at keyguard inflation/attachment; each effect view is visited once.
