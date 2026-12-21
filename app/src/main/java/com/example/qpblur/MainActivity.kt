@@ -24,14 +24,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -224,11 +219,11 @@ private fun Header(onRestart: () -> Unit) {
                 .size(46.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Outlined.WaterDrop,
-                    contentDescription = "QPBlurSet",
-                    tint = Accent,
-                    modifier = Modifier.size(27.dp)
+                Text(
+                    text = "♦",
+                    color = Accent,
+                    fontSize = 27.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
@@ -251,19 +246,15 @@ private fun Header(onRestart: () -> Unit) {
             )
         }
 
-        IconButton(
-            onClick = onRestart,
+        Text(
+            text = "↻",
+            color = MaterialTheme.colorScheme.primary,
+            fontSize = 34.sp,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .size(48.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Refresh,
-                contentDescription = "Apply settings and restart SystemUI",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(31.dp)
-            )
-        }
+                .clickable(onClick = onRestart)
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+        )
     }
 }
 
