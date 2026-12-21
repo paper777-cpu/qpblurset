@@ -215,6 +215,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     }
 
     private void applyToEffectView(View effectView) {
+        loadShortcutStyle();
         if (!shortcutEnabled) return;
         try {
             if (!isEffectView(effectView) || !(effectView instanceof ViewGroup)) return;
