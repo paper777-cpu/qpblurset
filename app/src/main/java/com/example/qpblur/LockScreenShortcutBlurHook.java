@@ -125,23 +125,77 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     }
 
 
+    private final Map<View, Drawable> nativeBlurDrawables =
+            Collections.synchronizedMap(new WeakHashMap<View, Drawable>());
+
+    /**
+     * Create the Samsung/AOSP background blur through the ViewRootImpl aggregator.
+     * A BackgroundBlurDrawable must not be instantiated with a guessed constructor:
+     * the ViewRootImpl factory attaches it to the window's blur-region aggregator.
+     */
     private Drawable createNativeBlurDrawable(View target) {
-        try {
-            Class<?> type = Class.forName("android.graphics.drawable.BackgroundBlurDrawable");
-            Object instance = null;
-            for (java.lang.reflect.Constructor<?> ctor : type.getDeclaredConstructors()) {
-                if (ctor.getParameterTypes().length == 0) { ctor.setAccessible(true); instance = ctor.newInstance(); break; }
+        if (target == null || !target.isAttachedToWindow()) return null;
+        synchronized (nativeBlurDrawables) {
+            Drawable cached = nativeBlurDrawables.get(target);
+            if (cached != null) {
+                configureNativeBlur(cached, target);
+                return cached;
             }
-            if (!(instance instanceof Drawable)) return null;
-            invokeBlurMethod(type, instance, "setBlurRadius", new Class[]{int.class}, new Object[]{72});
-            invokeBlurMethod(type, instance, "setCornerRadius", new Class[]{float.class}, new Object[]{target.getWidth() / 2f});
-            invokeBlurMethod(type, instance, "setColor", new Class[]{int.class}, new Object[]{getShortcutBackgroundColor()});
-            invokeBlurMethod(type, instance, "setVisible", new Class[]{boolean.class, boolean.class}, new Object[]{true, false});
-            return (Drawable) instance;
-        } catch (Throwable ignored) { return null; }
+        }
+
+        try {
+            Object viewRoot = invokeNoArgInHierarchy(target, "getViewRootImpl");
+            if (viewRoot == null) return null;
+
+            Object created = invokeNoArgInHierarchy(viewRoot, "createBackgroundBlurDrawable");
+            if (!(created instanceof Drawable)) return null;
+
+            Drawable drawable = (Drawable) created;
+            configureNativeBlur(drawable, target);
+            synchronized (nativeBlurDrawables) {
+                nativeBlurDrawables.put(target, drawable);
+            }
+            return drawable;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
+
+    private Object invokeNoArgInHierarchy(Object receiver, String methodName) {
+        if (receiver == null) return null;
+        Class<?> type = receiver.getClass();
+        while (type != null) {
+            try {
+                Method method = type.getDeclaredMethod(methodName);
+                method.setAccessible(true);
+                return method.invoke(receiver);
+            } catch (NoSuchMethodException ignored) {
+                type = type.getSuperclass();
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private void configureNativeBlur(Drawable drawable, View target) {
+        if (drawable == null || target == null) return;
+        Class<?> type = drawable.getClass();
+        invokeBlurMethod(type, drawable, "setBlurRadius", new Class[]{int.class}, new Object[]{72});
+        invokeBlurMethod(type, drawable, "setCornerRadius", new Class[]{float.class},
+                new Object[]{Math.min(target.getWidth(), target.getHeight()) / 2f});
+        invokeBlurMethod(type, drawable, "setColor", new Class[]{int.class},
+                new Object[]{getShortcutBackgroundColor()});
+        invokeBlurMethod(type, drawable, "setVisible", new Class[]{boolean.class, boolean.class},
+                new Object[]{true, false});
+    }
+
     private void invokeBlurMethod(Class<?> type, Object instance, String name, Class<?>[] types, Object[] args) {
-        try { type.getMethod(name, types).invoke(instance, args); } catch (Throwable ignored) { }
+        try {
+            Method method = type.getMethod(name, types);
+            method.setAccessible(true);
+            method.invoke(instance, args);
+        } catch (Throwable ignored) { }
     }
 
     private void cacheEffectView(String id, View view) {
@@ -159,21 +213,32 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     }
 
     private void applyToEffectView(View effectView) {
-        if (!isEffectView(effectView) || !(effectView instanceof ViewGroup)) return;
-        ViewGroup group = (ViewGroup) effectView;
-        if (group.getChildCount() == 0) return;
+        try {
+            if (!isEffectView(effectView) || !(effectView instanceof ViewGroup)) return;
+            ViewGroup group = (ViewGroup) effectView;
+            if (group.getChildCount() == 0) return;
 
-        View target = group.getChildAt(0);
-        if (target == null || target.getWidth() <= 0 || target.getHeight() <= 0) return;
+            View target = group.getChildAt(0);
+            if (target == null || target.getWidth() <= 0 || target.getHeight() <= 0) return;
 
-        Drawable wanted = getStaticBackground(target);
-        if (shortcutEffect == 2) {
-            Drawable blur = createNativeBlurDrawable(target);
-            if (blur != null) wanted = blur;
+            Drawable wanted = getStaticBackground(target);
+            if (shortcutEffect == 2) {
+                Drawable blur = createNativeBlurDrawable(target);
+                // If the native Samsung/AOSP blur factory is unavailable, retain a
+                // lightweight color surface instead of risking an overlay/window fallback.
+                if (blur != null) wanted = blur;
+            }
+
+            if (target.getBackground() != wanted) target.setBackground(wanted);
+            if (wanted instanceof GradientDrawable) {
+                ((GradientDrawable) wanted).setColor(getShortcutBackgroundColor());
+            } else if (shortcutEffect == 2) {
+                configureNativeBlur(wanted, target);
+            }
+            target.invalidate();
+        } catch (Throwable ignored) {
+            // A shortcut styling failure must never escape into SystemUI lifecycle hooks.
         }
-        if (target.getBackground() != wanted) target.setBackground(wanted);
-        if (wanted instanceof GradientDrawable) ((GradientDrawable) wanted).setColor(getShortcutBackgroundColor());
-        target.invalidate();
     }
 
     // One traversal at keyguard inflation/attachment; each effect view is visited once.
