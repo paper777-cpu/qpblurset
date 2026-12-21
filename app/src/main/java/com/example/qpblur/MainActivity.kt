@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val preferences = getSharedPreferences("settings", MODE_PRIVATE)
         val initialValue = preferences.getInt("blur_percent", 70).coerceIn(0, 250)
+        val initialShortcutOpacity = preferences.getInt("shortcut_opacity_percent", 60).coerceIn(0, 100)
 
         setContent {
             val darkMode = isSystemInDarkTheme()
@@ -100,6 +101,7 @@ class MainActivity : ComponentActivity() {
                         View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
                 }
                 var blurValue by remember { mutableIntStateOf(initialValue) }
+                var shortcutOpacity by remember { mutableIntStateOf(initialShortcutOpacity) }
                 var showRestartDialog by remember { mutableStateOf(false) }
 
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -113,6 +115,13 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Header(onRestart = { showRestartDialog = true })
                         QuickPanelPreview(value = blurValue)
+                        ShortcutOpacityCard(
+                            value = shortcutOpacity,
+                            onValueChange = { newValue ->
+                                shortcutOpacity = newValue
+                                preferences.edit().putInt("shortcut_opacity_percent", newValue).apply()
+                            }
+                        )
                         BlurIntensityCard(
                             value = blurValue,
                             onValueChange = { newValue ->
@@ -144,7 +153,10 @@ class MainActivity : ComponentActivity() {
                         confirmButton = {
                             TextButton(onClick = {
                                 showRestartDialog = false
-                                preferences.edit().putInt("blur_percent", blurValue).commit()
+                                preferences.edit()
+                                    .putInt("blur_percent", blurValue)
+                                    .putInt("shortcut_opacity_percent", shortcutOpacity)
+                                    .commit()
                                 restartSystemUi()
                             }) {
                                 Text("APPLY", color = Accent, fontWeight = FontWeight.Bold)
@@ -416,6 +428,76 @@ private fun PresetButton(
             textAlign = TextAlign.Center,
             fontWeight = if (current == preset) FontWeight.SemiBold else FontWeight.Normal
         )
+    }
+}
+
+
+@Composable
+private fun ShortcutOpacityCard(value: Int, onValueChange: (Int) -> Unit) {
+    SoftCard {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "Lockscreen Shortcut Opacity",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                color = Accent.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            ) {
+                Text(
+                    text = "$value%",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 23.dp, vertical = 5.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Slider(
+                value = value.toFloat(),
+                onValueChange = { onValueChange(it.roundToInt().coerceIn(0, 100)) },
+                valueRange = 0f..100f,
+                steps = 99,
+                modifier = Modifier.fillMaxWidth(),
+                colors = SliderDefaults.colors(
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    inactiveTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+                )
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("0% · Transparent", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text("100% · Solid", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 58.dp, height = 58.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = value / 100f))
+                )
+            }
+            Text(
+                text = "Black shortcut background · Restart SystemUI to apply",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
