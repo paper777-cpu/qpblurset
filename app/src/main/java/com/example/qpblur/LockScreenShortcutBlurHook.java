@@ -31,7 +31,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             "com.android.systemui.statusbar.KeyguardSecAffordanceView";
     private static final String START_EFFECT = "start_button_effectview";
     private static final String END_EFFECT = "end_button_effectview";
-    private static final int STATIC_BLACK = 0x80000000;
+    private static final int STATIC_BLACK = 0x99000000;
 
     private final Map<View, GradientDrawable> staticBackgrounds =
             Collections.synchronizedMap(new WeakHashMap<View, GradientDrawable>());
