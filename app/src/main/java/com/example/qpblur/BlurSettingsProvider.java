@@ -33,12 +33,14 @@ public class BlurSettingsProvider extends ContentProvider {
         SharedPreferences prefs = getContext().getSharedPreferences("settings", 0);
         Bundle result = new Bundle();
         if ("getBlurPercent".equals(method)) {
+            result.putBoolean("blur_enabled", prefs.getBoolean("blur_enabled", true));
             int value = Math.max(0, Math.min(250, prefs.getInt("blur_percent", 0)));
             result.putInt("blur_percent", value);
         } else if ("getShortcutOpacity".equals(method)) {
             int value = Math.max(0, Math.min(100, prefs.getInt("shortcut_opacity_percent", 60)));
             result.putInt("shortcut_opacity_percent", value);
         } else {
+            result.putBoolean("shortcut_enabled", prefs.getBoolean("shortcut_enabled", true));
             result.putInt("shortcut_opacity_percent", Math.max(0, Math.min(100, prefs.getInt("shortcut_opacity_percent", 60))));
             result.putInt("shortcut_color", Math.max(0, Math.min(2, prefs.getInt("shortcut_color", 0))));
             result.putInt("shortcut_effect", Math.max(0, Math.min(2, prefs.getInt("shortcut_effect", 1))));
