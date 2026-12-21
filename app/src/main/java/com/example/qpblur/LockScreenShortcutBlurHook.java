@@ -32,7 +32,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             "com.android.systemui.statusbar.StatusBarIconView";
     private static final String START_EFFECT = "start_button_effectview";
     private static final String END_EFFECT = "end_button_effectview";
-    private static final int FILL_ALPHA = 0x66;
+    private static final int FILL_ALPHA = 0x80;
 
     private volatile int shortcutFill = FILL_ALPHA << 24;
     private final Map<View, GradientDrawable> backgrounds =
