@@ -30,12 +30,27 @@ public class QpBlurHook implements IXposedHookLoadPackage {
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
         if (!"com.android.systemui".equals(lpparam.packageName)) return;
 
+        hookEarlySettingsLoad();
         hookQsBlur(lpparam.classLoader);
 
         try {
             new LockScreenShortcutBlurHook().handleLoadPackage(lpparam);
         } catch (Throwable ignored) {
             // Keep lockscreen styling failures isolated from the QS hook.
+        }
+    }
+
+    private void hookEarlySettingsLoad() {
+        try {
+            XposedHelpers.findAndHookMethod(Application.class, "onCreate",
+                    new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            loadSettingsOnce();
+                        }
+                    });
+        } catch (Throwable ignored) {
+            // Constructor hook remains a fallback on vendor variants.
         }
     }
 
@@ -61,7 +76,7 @@ public class QpBlurHook implements IXposedHookLoadPackage {
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
                             Field field = radiusField;
-                            if (!settingLoaded || field == null || blurValue == 0) return;
+                            if (!settingLoaded || field == null) return;
                             try {
                                 float fraction = ((Number) param.args[0]).floatValue();
                                 field.setFloat(param.thisObject, fraction * blurValue);
