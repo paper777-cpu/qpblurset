@@ -1,5 +1,6 @@
 package com.example.qpblur;
 
+import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.view.ViewGroup;
@@ -12,16 +13,15 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 import java.lang.reflect.Method;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Static lockscreen shortcut surfaces for Samsung One UI.
- *
- * Keeps the wallpaper-reset repair from build #145 while avoiding global
- * View attach/background hooks and repeated full-tree searches.
+ * Lock-screen shortcut surfaces whose translucent fill follows Samsung's
+ * actual status-bar icon tint (dark icons -> dark fill, light icons -> light fill).
  */
 public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage {
     private static final String SYSTEM_UI = "com.android.systemui";
@@ -29,11 +29,14 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
             "com.android.systemui.statusbar.phone.KeyguardSecBottomAreaView";
     private static final String AFFORDANCE =
             "com.android.systemui.statusbar.KeyguardSecAffordanceView";
+    private static final String STATUS_ICON =
+            "com.android.systemui.statusbar.StatusBarIconView";
     private static final String START_EFFECT = "start_button_effectview";
     private static final String END_EFFECT = "end_button_effectview";
-    private static final int STATIC_BLACK = 0x66000000;
+    private static final int FILL_ALPHA = 0x66;
 
-    private final Map<View, GradientDrawable> staticBackgrounds =
+    private volatile int shortcutFill = FILL_ALPHA << 24;
+    private final Map<View, GradientDrawable> backgrounds =
             Collections.synchronizedMap(new WeakHashMap<View, GradientDrawable>());
     private final Map<String, WeakReference<View>> effectViews =
             Collections.synchronizedMap(new HashMap<String, WeakReference<View>>());
@@ -41,6 +44,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam p) {
         if (!SYSTEM_UI.equals(p.packageName)) return;
+        hookStatusBarIconTint(p.classLoader);
         hookShortcutWallpaperReset(p.classLoader);
         hookKeyguardAreaLifecycle(p.classLoader);
     }
@@ -62,14 +66,52 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
         return START_EFFECT.equals(id) || END_EFFECT.equals(id);
     }
 
-    private GradientDrawable getStaticBackground(View target) {
-        synchronized (staticBackgrounds) {
-            GradientDrawable drawable = staticBackgrounds.get(target);
+    private void updateFillFromStatusBarTint(int iconTint) {
+        int rgb = iconTint | 0xFF000000;
+        boolean lightIcons = Color.luminance(rgb) >= 0.50f;
+        int next = (FILL_ALPHA << 24) | (lightIcons ? 0x00FFFFFF : 0x00000000);
+        if (shortcutFill == next) return;
+        shortcutFill = next;
+
+        synchronized (backgrounds) {
+            for (Map.Entry<View, GradientDrawable> entry : backgrounds.entrySet()) {
+                View target = entry.getKey();
+                GradientDrawable drawable = entry.getValue();
+                if (target == null || drawable == null) continue;
+                drawable.setColor(next);
+                target.invalidate();
+            }
+        }
+    }
+
+    private void hookStatusBarIconTint(ClassLoader loader) {
+        try {
+            Class<?> iconClass = XposedHelpers.findClass(STATUS_ICON, loader);
+            XposedBridge.hookAllMethods(iconClass, "onDarkChanged", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam q) {
+                    if (!(q.thisObject instanceof View) || q.args == null) return;
+                    // DarkIconDispatcher callback: (tint area, dark intensity, icon tint).
+                    for (int i = q.args.length - 1; i >= 0; i--) {
+                        if (q.args[i] instanceof Integer) {
+                            updateFillFromStatusBarTint((Integer) q.args[i]);
+                            return;
+                        }
+                    }
+                }
+            });
+        } catch (Throwable ignored) { }
+    }
+
+    private GradientDrawable getBackground(View target) {
+        synchronized (backgrounds) {
+            GradientDrawable drawable = backgrounds.get(target);
             if (drawable == null) {
                 drawable = new GradientDrawable();
                 drawable.setShape(GradientDrawable.OVAL);
-                drawable.setColor(STATIC_BLACK);
-                staticBackgrounds.put(target, drawable);
+                drawable.setColor(shortcutFill);
+                backgrounds.put(target, drawable);
+            } else {
+                drawable.setColor(shortcutFill);
             }
             return drawable;
         }
@@ -97,23 +139,20 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
         View target = group.getChildAt(0);
         if (target == null || target.getWidth() <= 0 || target.getHeight() <= 0) return;
 
-        GradientDrawable wanted = getStaticBackground(target);
+        GradientDrawable wanted = getBackground(target);
         if (target.getBackground() != wanted) {
             target.setBackground(wanted);
             target.invalidate();
         }
     }
 
-    // One traversal at keyguard inflation/attachment; each effect view is visited once.
     private void applyWithin(View view) {
         if (view == null) return;
-
         String id = viewId(view);
         if (START_EFFECT.equals(id) || END_EFFECT.equals(id)) {
             cacheEffectView(id, view);
             applyToEffectView(view);
         }
-
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {
@@ -125,7 +164,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     private View findView(View root, String wantedId) {
         if (root == null) return null;
         if (wantedId.equals(viewId(root))) return root;
-
         if (root instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) root;
             for (int i = 0; i < group.getChildCount(); i++) {
@@ -155,8 +193,6 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                         String wantedId = "start_button".equals(buttonId)
                                 ? START_EFFECT : END_EFFECT;
                         View effect = getCachedEffectView(wantedId);
-
-                        // Fallback only when the cache is empty/stale, not on every wallpaper update.
                         if (effect == null || effect.getRootView() != button.getRootView()) {
                             effect = findView(button.getRootView(), wantedId);
                             if (effect != null) cacheEffectView(wantedId, effect);
