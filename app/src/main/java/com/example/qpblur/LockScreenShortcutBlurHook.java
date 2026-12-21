@@ -232,6 +232,11 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                 if (blur != null) wanted = blur;
             }
 
+            if (wanted instanceof GradientDrawable) {
+                // Samsung may retain a view-level tint from its stock blur surface.
+                // Clear it so an opaque black drawable remains true #000000.
+                target.setBackgroundTintList(null);
+            }
             if (target.getBackground() != wanted) target.setBackground(wanted);
             if (wanted instanceof GradientDrawable) {
                 ((GradientDrawable) wanted).setColor(getShortcutBackgroundColor());
