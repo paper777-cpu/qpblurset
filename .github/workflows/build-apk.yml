@@ -33,7 +33,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: qpblurset-v1.1.0-unified
+          name: qpblurset-v1.1.1-adaptive
           path: app/build/outputs/apk/release/qpblurset-release.apk
           if-no-files-found: error
 
