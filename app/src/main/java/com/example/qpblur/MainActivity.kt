@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
@@ -68,6 +69,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val preferences = getSharedPreferences("settings", MODE_PRIVATE)
         val initialValue = preferences.getInt("blur_percent", 70).coerceIn(0, 250)
+        val initialBlurEnabled = preferences.getBoolean("blur_enabled", true)
+        val initialShortcutEnabled = preferences.getBoolean("shortcut_enabled", true)
         val initialShortcutOpacity = preferences.getInt("shortcut_opacity_percent", 60).coerceIn(0, 100)
         val initialShortcutColor = preferences.getInt("shortcut_color", 0).coerceIn(0, 2)
         val initialShortcutEffect = preferences.getInt("shortcut_effect", 1).coerceIn(0, 2)
@@ -103,6 +106,8 @@ class MainActivity : ComponentActivity() {
                         View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
                 }
                 var blurValue by remember { mutableIntStateOf(initialValue) }
+                var blurEnabled by remember { mutableStateOf(initialBlurEnabled) }
+                var shortcutEnabled by remember { mutableStateOf(initialShortcutEnabled) }
                 var shortcutOpacity by remember { mutableIntStateOf(initialShortcutOpacity) }
                 var shortcutColor by remember { mutableIntStateOf(initialShortcutColor) }
                 var shortcutEffect by remember { mutableIntStateOf(initialShortcutEffect) }
@@ -120,12 +125,16 @@ class MainActivity : ComponentActivity() {
                         Header(onRestart = { showRestartDialog = true })
                         QuickPanelPreview(value = blurValue)
                         ShortcutStyleCard(
+                            enabled = shortcutEnabled,
+                            onEnabledChange = { shortcutEnabled = it; preferences.edit().putBoolean("shortcut_enabled", it).apply() },
                             color = shortcutColor, effect = shortcutEffect, opacity = shortcutOpacity,
                             onColorChange = { shortcutColor = it; preferences.edit().putInt("shortcut_color", it).apply() },
                             onEffectChange = { shortcutEffect = it; preferences.edit().putInt("shortcut_effect", it).apply() },
                             onOpacityChange = { shortcutOpacity = it; preferences.edit().putInt("shortcut_opacity_percent", it).apply() }
                         )
                         BlurIntensityCard(
+                            enabled = blurEnabled,
+                            onEnabledChange = { blurEnabled = it; preferences.edit().putBoolean("blur_enabled", it).apply() },
                             value = blurValue,
                             onValueChange = { newValue ->
                                 blurValue = newValue
@@ -158,6 +167,8 @@ class MainActivity : ComponentActivity() {
                                 showRestartDialog = false
                                 preferences.edit()
                                     .putInt("blur_percent", blurValue)
+                                    .putBoolean("blur_enabled", blurEnabled)
+                                    .putBoolean("shortcut_enabled", shortcutEnabled)
                                     .putInt("shortcut_opacity_percent", shortcutOpacity)
                                     .putInt("shortcut_color", shortcutColor)
                                     .putInt("shortcut_effect", shortcutEffect)
@@ -325,9 +336,17 @@ private fun QuickPanelPreview(value: Int) {
 }
 
 @Composable
-private fun BlurIntensityCard(value: Int, onValueChange: (Int) -> Unit) {
+private fun BlurIntensityCard(enabled: Boolean, onEnabledChange: (Boolean) -> Unit, value: Int, onValueChange: (Int) -> Unit) {
     SoftCard {
         Column(modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("QPBlur Value", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (enabled) "Feature enabled" else "Feature disabled", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+                Switch(checked = enabled, onCheckedChange = onEnabledChange)
+            }
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = "Blur Intensity",
                 color = MaterialTheme.colorScheme.onSurface,
@@ -438,12 +457,18 @@ private fun PresetButton(
 
 
 @Composable
-private fun ShortcutStyleCard(color: Int, effect: Int, opacity: Int, onColorChange: (Int) -> Unit, onEffectChange: (Int) -> Unit, onOpacityChange: (Int) -> Unit) {
+private fun ShortcutStyleCard(enabled: Boolean, onEnabledChange: (Boolean) -> Unit, color: Int, effect: Int, opacity: Int, onColorChange: (Int) -> Unit, onEffectChange: (Int) -> Unit, onOpacityChange: (Int) -> Unit) {
     val swatches = listOf(Color.Black, Color.White, Color(0xFF808080))
     val names = listOf("Black", "White", "Gray")
     val effects = listOf("Solid", "Translucent", "Blur")
     SoftCard { Column(Modifier.fillMaxWidth()) {
-        Text("Lockscreen Shortcut Style", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Lockscreen Shortcut", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (enabled) "Feature enabled" else "Feature disabled", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        }
+        Switch(checked = enabled, onCheckedChange = onEnabledChange)
+    }
         Spacer(Modifier.height(12.dp))
         Text("Background color", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
