@@ -3,62 +3,116 @@ package com.example.qpblur;
 import android.app.Application;
 import android.net.Uri;
 import android.os.Bundle;
+
+import java.lang.reflect.Field;
+
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
+/**
+ * Lightweight QS blur hook.
+ *
+ * Settings IPC and reflective field lookup are performed during QSColorCurve
+ * construction, never from the per-frame setFraction animation callback.
+ */
 public class QpBlurHook implements IXposedHookLoadPackage {
-    private static final String TAG = "QPBlurSet";
-    private static final Uri SETTINGS_URI = Uri.parse("content://com.example.qpblur.settings/blur");
-    private static volatile boolean settingLoaded = false;
-    private static volatile int blurValue = 0;
+    private static final Uri SETTINGS_URI =
+            Uri.parse("content://com.example.qpblur.settings/blur");
+
+    private static volatile boolean settingLoaded;
+    private static volatile int blurValue;
+    private static volatile Field radiusField;
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
         if (!"com.android.systemui".equals(lpparam.packageName)) return;
-        try {
-            XposedHelpers.findAndHookMethod(
-                "com.android.systemui.blur.QSColorCurve", lpparam.classLoader, "setFraction",
-                float.class, new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam param) {
-                        try {
-                            if (!settingLoaded) {
-                                synchronized (QpBlurHook.class) {
-                                    if (!settingLoaded) {
-                                        Class<?> activityThread = XposedHelpers.findClass("android.app.ActivityThread", null);
-                                        Application app = (Application) XposedHelpers.callStaticMethod(
-                                            activityThread, "currentApplication");
-                                        if (app == null) return;
-                                        Bundle result = app.getContentResolver().call(
-                                            SETTINGS_URI, "getBlurPercent", null, null);
-                                        if (result == null || !result.containsKey("blur_percent")) return;
-                                        blurValue = Math.max(0, Math.min(250, result.getInt("blur_percent", 0)));
-                                        settingLoaded = true;
-                                        XposedBridge.log(TAG + ": loaded blur_percent=" + blurValue);
-                                    }
-                                }
-                            }
-                            float fraction = ((Number) param.args[0]).floatValue();
-                            XposedHelpers.setFloatField(param.thisObject, "radius", fraction * blurValue);
-                        } catch (Throwable t) {
-                            XposedBridge.log(TAG + ": blur apply error " + t);
-                        }
-                    }
-                }
-            );
-            XposedBridge.log(TAG + ": hooked QSColorCurve.setFraction");
-        } catch (Throwable t) {
-            XposedBridge.log(TAG + ": failed to hook QSColorCurve " + t);
-        }
+
+        hookQsBlur(lpparam.classLoader);
 
         try {
             new LockScreenShortcutBlurHook().handleLoadPackage(lpparam);
-        } catch (Throwable t) {
-            XposedBridge.log(TAG + ": lockscreen shortcut hook failed: " + t);
+        } catch (Throwable ignored) {
+            // Keep lockscreen styling failures isolated from the QS hook.
         }
+    }
 
+    private void hookQsBlur(ClassLoader loader) {
+        try {
+            final Class<?> curveClass = XposedHelpers.findClass(
+                    "com.android.systemui.blur.QSColorCurve", loader);
+
+            cacheRadiusField(curveClass);
+
+            XposedBridge.hookAllConstructors(curveClass, new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    loadSettingsOnce();
+                    if (radiusField == null) {
+                        cacheRadiusField(curveClass);
+                    }
+                }
+            });
+
+            XposedHelpers.findAndHookMethod(
+                    curveClass, "setFraction", float.class, new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            Field field = radiusField;
+                            if (!settingLoaded || field == null || blurValue == 0) return;
+                            try {
+                                float fraction = ((Number) param.args[0]).floatValue();
+                                field.setFloat(param.thisObject, fraction * blurValue);
+                            } catch (Throwable ignored) {
+                                // Never log or perform provider/reflection discovery per frame.
+                            }
+                        }
+                    });
+        } catch (Throwable ignored) {
+            // Unsupported One UI implementation: leave stock QS behavior untouched.
+        }
+    }
+
+    private static void cacheRadiusField(Class<?> type) {
+        if (radiusField != null || type == null) return;
+        Class<?> current = type;
+        while (current != null) {
+            try {
+                Field field = current.getDeclaredField("radius");
+                field.setAccessible(true);
+                radiusField = field;
+                return;
+            } catch (NoSuchFieldException ignored) {
+                current = current.getSuperclass();
+            } catch (Throwable ignored) {
+                return;
+            }
+        }
+    }
+
+    private static void loadSettingsOnce() {
+        if (settingLoaded) return;
+        synchronized (QpBlurHook.class) {
+            if (settingLoaded) return;
+            try {
+                Class<?> activityThread =
+                        XposedHelpers.findClass("android.app.ActivityThread", null);
+                Application app = (Application) XposedHelpers.callStaticMethod(
+                        activityThread, "currentApplication");
+                if (app == null) return;
+
+                Bundle result = app.getContentResolver().call(
+                        SETTINGS_URI, "getBlurPercent", null, null);
+                if (result == null || !result.containsKey("blur_percent")) return;
+
+                blurValue = Math.max(0, Math.min(250,
+                        result.getInt("blur_percent", 0)));
+                settingLoaded = true;
+            } catch (Throwable ignored) {
+                // Retry on a later QSColorCurve construction if app/provider is not ready.
+            }
+        }
     }
 }
