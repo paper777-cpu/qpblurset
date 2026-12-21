@@ -13,7 +13,6 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 import java.lang.reflect.Method;
 import java.lang.ref.WeakReference;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -87,7 +86,7 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
     private void hookStatusBarIconTint(ClassLoader loader) {
         try {
             Class<?> iconClass = XposedHelpers.findClass(STATUS_ICON, loader);
-            XposedBridge.hookAllMethods(iconClass, "onDarkChanged", new XC_MethodHook() {
+            XC_MethodHook tintHook = new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam q) {
                     if (!(q.thisObject instanceof View) || q.args == null) return;
                     // DarkIconDispatcher callback: (tint area, dark intensity, icon tint).
@@ -96,6 +95,15 @@ public final class LockScreenShortcutBlurHook implements IXposedHookLoadPackage 
                             updateFillFromStatusBarTint((Integer) q.args[i]);
                             return;
                         }
+                    }
+                }
+            };
+            XposedBridge.hookAllMethods(iconClass, "onDarkChanged", tintHook);
+            // Fallback for Samsung builds that apply the resolved tint directly.
+            XposedBridge.hookAllMethods(iconClass, "setStaticDrawableColor", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam q) {
+                    if (q.args != null && q.args.length > 0 && q.args[0] instanceof Integer) {
+                        updateFillFromStatusBarTint((Integer) q.args[0]);
                     }
                 }
             });
